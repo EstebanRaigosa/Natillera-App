@@ -5,6 +5,7 @@
  */
 import { supabase } from '../lib/supabase'
 import { calcularUtilidadesReales } from './useUtilidadesReales'
+import { gananciasSinAdministracion } from '../utils/gananciasPortal'
 
 /**
  * Tipos de utilidad considerados en el cierre.
@@ -86,37 +87,25 @@ function distribuirMonto(totalMonto, sociosConAhorro, modo, totalAhorro) {
 }
 
 /**
- * Lo que el socio recibe de cada cosa con la administración ya descontada, para que su
- * liquidación muestre valores netos y no una línea de administración aparte.
+ * Lo que el socio recibe de cada cosa con la administración ya descontada.
  *
- * La administración del socio se reparte sobre su propia base (ahorro + utilidades, o
- * solo utilidades) en la misma proporción. El redondeo lo absorbe el último valor, así
- * que ahorro + utilidades netas = total a entregar, al centavo.
+ * Toda la administración sale de las utilidades, aunque se calcule sobre ahorro +
+ * utilidades: el socio ve su ahorro completo y unas utilidades que ya vienen netas, de
+ * modo que ahorro + utilidades = total a entregar sin una resta aparte.
+ *
+ * Solo si la administración supera sus utilidades, el faltante se toma del ahorro: unas
+ * utilidades negativas no se entenderían en el comprobante y el total debe seguir exacto.
  */
-function valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion, baseAdministracion }) {
-  const incluyeAhorro = baseAdministracion === 'total'
-  const base = (incluyeAhorro ? ahorro : 0) + utilidadesTotal
-  if (!aporteAdministracion || base <= 0) {
-    return { ahorro, utilidadesPorConcepto, utilidadesTotal }
+function valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion }) {
+  if (!aporteAdministracion) return { ahorro, utilidadesPorConcepto, utilidadesTotal }
+  const netas = gananciasSinAdministracion({ utilidadesTotal, utilidadesPorConcepto, aporteAdministracion })
+  if (netas.utilidadesTotal >= 0) return { ahorro, ...netas }
+  const conceptosEnCero = Object.fromEntries(Object.keys(utilidadesPorConcepto).map(tipo => [tipo, 0]))
+  return {
+    ahorro: round2(ahorro + netas.utilidadesTotal),
+    utilidadesPorConcepto: conceptosEnCero,
+    utilidadesTotal: 0
   }
-  const factor = (base - aporteAdministracion) / base
-  const netosPorConcepto = {}
-  Object.entries(utilidadesPorConcepto).forEach(([tipo, monto]) => {
-    netosPorConcepto[tipo] = round2(monto * factor)
-  })
-  let utilidadesNetas = round2(Object.values(netosPorConcepto).reduce((s, v) => s + v, 0))
-  if (incluyeAhorro) {
-    return {
-      ahorro: round2(ahorro + utilidadesTotal - aporteAdministracion - utilidadesNetas),
-      utilidadesPorConcepto: netosPorConcepto,
-      utilidadesTotal: utilidadesNetas
-    }
-  }
-  // Solo utilidades: el ahorro queda intacto y el redondeo va al concepto más grande.
-  const objetivo = round2(utilidadesTotal - aporteAdministracion)
-  const mayor = Object.keys(netosPorConcepto).sort((a, b) => netosPorConcepto[b] - netosPorConcepto[a])[0]
-  if (mayor) netosPorConcepto[mayor] = round2(netosPorConcepto[mayor] + objetivo - utilidadesNetas)
-  return { ahorro, utilidadesPorConcepto: netosPorConcepto, utilidadesTotal: objetivo }
 }
 
 /**
@@ -142,7 +131,7 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       return { socios: [], totalAhorro: 0, utilidadesPorTipo: {} }
     }
 
-    const [cuotasRes, utilidadesRes, prestamosRes, movimientosUtilRes, natilleraRes] = await Promise.all([
+    const [cuotasRes, utilidadesRes, prestamosRes, movimientosUtilRes, natilleraRes, actividadesRes] = await Promise.all([
       supabase
         .from('cuotas')
         .select('socio_natillera_id, estado, valor_cuota, valor_pagado, valor_multa, fecha_pago')
@@ -162,13 +151,20 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         .select('tipo, monto, fecha, destino_ingreso, origen_egreso')
         .eq('natillera_id', natilleraId)
         .or('destino_ingreso.eq.utilidades,origen_egreso.eq.utilidades'),
-      configCierrePasado ? Promise.resolve({ data: null }) : supabase.from('natilleras').select('config_cierre').eq('id', natilleraId).maybeSingle()
+      configCierrePasado ? Promise.resolve({ data: null }) : supabase.from('natilleras').select('config_cierre').eq('id', natilleraId).maybeSingle(),
+      // Actividades que el socio aún debe (rifas, bingos…): se le descuentan al liquidar.
+      supabase
+        .from('socios_actividad')
+        .select('socio_natillera_id, estado, valor_asignado, valor_pagado, fecha_limite_pago, actividad:actividades(descripcion, fecha_limite_pago)')
+        .in('socio_natillera_id', ids)
+        .in('estado', ['pendiente', 'parcial', 'mora'])
     ])
 
     if (cuotasRes.error) throw cuotasRes.error
     if (utilidadesRes.error) throw utilidadesRes.error
     if (prestamosRes.error) throw prestamosRes.error
     if (movimientosUtilRes.error) throw movimientosUtilRes.error
+    if (actividadesRes.error) throw actividadesRes.error
     if (natilleraRes && natilleraRes.error) throw natilleraRes.error
 
     const cuotas = cuotasRes.data || []
@@ -234,8 +230,11 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
      * cierre se hace una vez y no se puede deshacer: es justo el momento de calcular bien
      * en vez de confiar en un número que nadie ha podido auditar en meses. `registrado` se
      * devuelve junto al cálculo para que la pantalla pueda enseñar la diferencia.
+     *
+     * Sin filtrar por socios activos: las sanciones e intereses que pagó quien se retiró
+     * se quedaron en el fondo y se reparten entre los que siguen.
      */
-    const utilidadesReales = await calcularUtilidadesReales(natilleraId, { idsSocioNatillera: ids })
+    const utilidadesReales = await calcularUtilidadesReales(natilleraId)
     const montosPorTipo = {}
     TIPOS_UTILIDAD.forEach(t => { montosPorTipo[t] = utilidadesReales.porTipo?.[t] || 0 })
     const utilidadesRegistradas = utilidadesFilas.reduce((s, row) => s + (parseFloat(row.monto) || 0), 0)
@@ -363,13 +362,25 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       prestamosPorSocio[p.socio_natillera_id].push(p)
     })
 
+    /*
+     * Todas las actividades que el socio aún debe (pendientes, parciales o en mora), cada
+     * una con su nombre y saldo, para que el comprobante diga qué se le descontó.
+     */
+    const actividadesPendientesPorSocio = {}
+    ;(actividadesRes.data || []).forEach(sa => {
+      const saldo = round2(Math.max(0, (parseFloat(sa.valor_asignado) || 0) - (parseFloat(sa.valor_pagado) || 0)))
+      if (saldo <= 0) return
+      if (!actividadesPendientesPorSocio[sa.socio_natillera_id]) actividadesPendientesPorSocio[sa.socio_natillera_id] = []
+      actividadesPendientesPorSocio[sa.socio_natillera_id].push({ nombre: sa.actividad?.descripcion || 'Actividad', valor: saldo })
+    })
+
     const socios = sociosNatillera.map(sn => {
       const ahorro = round2(ahorroPorSocio[sn.id] || 0)
       const aporteAdministracion = administracionPorSocio[sn.id] || 0
       const utilidadesPorConcepto = utilidadesPorConceptoPorSocio[sn.id] || {}
       const utilidadesTotal = round2(Object.values(utilidadesPorConcepto).reduce((s, v) => s + v, 0))
       const totalAEntregar = round2(ahorro + utilidadesTotal - aporteAdministracion)
-      const neto = valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion, baseAdministracion })
+      const neto = valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion })
       const prestamosSocio = prestamosPorSocio[sn.id] || []
       const totalPrestamosPendientes = round2(prestamosSocio.reduce((s, p) => s + (parseFloat(p.saldo_actual) || 0), 0))
       /*
@@ -381,7 +392,19 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
        */
       const cuotasDeuda = cuotasPorSocio[sn.id]?.deuda || []
       const valorCuotasDeuda = round2(cuotasDeuda.reduce((s, c) => s + Math.max(0, (parseFloat(c.valor_cuota) || 0) - (parseFloat(c.valor_pagado) || 0)), 0))
-      const descuentos = totalPrestamosPendientes
+      /*
+       * Las actividades pendientes SÍ se descuentan, a diferencia de las cuotas: no son
+       * ahorro que el socio dejó de poner, sino una deuda con la natillera (la boleta de
+       * rifa que recibió y no pagó). Se le cruza con lo que va a recibir, como un préstamo.
+       */
+      const actividadesPendientes = actividadesPendientesPorSocio[sn.id] || []
+      const totalActividadesPendientes = round2(actividadesPendientes.reduce((s, a) => s + a.valor, 0))
+      // Un renglón por préstamo con saldo: el socio ve cuánto le queda de cada uno.
+      const prestamosDetalle = prestamosSocio
+        .map(p => round2(parseFloat(p.saldo_actual) || 0))
+        .filter(v => v > 0)
+        .map((valor, i, lista) => ({ nombre: lista.length > 1 ? `Saldo préstamo ${i + 1}` : 'Saldo del préstamo', valor }))
+      const descuentos = round2(totalPrestamosPendientes + totalActividadesPendientes)
       const totalFinal = round2(totalAEntregar - descuentos)
       const pagadas = cuotasPorSocio[sn.id]?.pagadas || []
       const deuda = cuotasPorSocio[sn.id]?.deuda || []
@@ -398,6 +421,10 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         descuentos,
         descuentosDesglose: {
           prestamosPendientes: totalPrestamosPendientes,
+          actividadesPendientes: totalActividadesPendientes,
+          // Qué compone cada descuento, renglón por renglón (nombre y valor).
+          prestamosDetalle,
+          actividadesDetalle: actividadesPendientes,
           // Ya no se descuentan (ver arriba); en cero, las pantallas no pintan la línea.
           cuotasSinPagar: 0
         },
@@ -410,6 +437,8 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
     })
 
     const totalUtilidades = Object.values(montosPorTipo).reduce((s, v) => s + v, 0)
+    const totalUtilidadesNetas = round2(socios.reduce((s, fila) => s + fila.neto.utilidadesTotal, 0))
+    const administracionDeAhorro = round2(socios.reduce((s, fila) => s + (fila.ahorro - fila.neto.ahorro), 0))
 
     return {
       socios,
@@ -418,6 +447,7 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       utilidadesPorTipoBruto: montosPorTipoBruto,
       totalUtilidades,
       totalUtilidadesBruto: round2(totalUtilidadesBruto),
+      totalUtilidadesNetas,
       participantesCierre,
       // Lo que el acumulador decía frente a lo que de verdad se recaudó: si difieren,
       // conviene verlo antes de cerrar y no después.
@@ -427,9 +457,9 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         porcentaje: porcentajeAdministracion,
         base: baseAdministracion,
         monto: montoAdministracion,
-        // Ya no se descuenta de las utilidades antes de repartir: va por socio.
-        deUtilidades: 0,
-        deAhorro: montoAdministracion
+        // Se reparte por socio y sale de sus utilidades; del ahorro solo si no le alcanzan.
+        deUtilidades: round2(montoAdministracion - administracionDeAhorro),
+        deAhorro: administracionDeAhorro
       }
     }
   } catch (err) {

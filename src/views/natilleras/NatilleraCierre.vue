@@ -83,123 +83,66 @@
           <!-- ===== Resumen ===== -->
           <aside class="space-y-3 lg:sticky lg:top-4 lg:space-y-4">
             <!--
-              El total arriba y, debajo, la cuenta que lo explica: ahorros + utilidades
-              − administración − deudas descontadas. Así se ve de dónde sale cada peso
-              sin abrir nada.
+              La cuenta siempre abierta y en el orden en que se hace, con el total como
+              resultado: plegada o con el total por delante no se entendía de dónde salía.
+              El bruto y el porcentaje quedan en el detalle de utilidades.
             -->
-            <section class="overflow-hidden rounded-2xl border border-borde/80 bg-superficie-tarjeta shadow-sm">
-              <div class="bg-[#f6fbf7] oscuro:bg-superficie-suave px-4 pb-4 pt-5 text-center lg:text-left">
-                <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-texto-secundario">Total a entregar</p>
-                <p class="mt-1 font-display text-[34px] font-extrabold leading-tight tracking-tight text-marca-tinta tabular-nums lg:text-4xl">
-                  ${{ formatMoney(totalCierreGeneral) }}
-                </p>
-                <p class="mt-1 text-xs text-texto-suave">Efectivo a tener listo para liquidar</p>
-              </div>
-              <!--
-                Accesos a la lista de socios (solo móvil): cuántos son, cuántos reciben y
-                cuántos deben, y cada cifra lleva a la lista ya filtrada. Es la puerta de
-                entrada que antes escondía la pestaña «Socios».
-              -->
-              <div class="grid grid-cols-3 divide-x divide-borde-suave border-t border-borde-suave lg:hidden" role="group" aria-label="Ir a los socios">
-                <button
-                  v-for="acceso in accesosSocios"
-                  :key="acceso.valor"
-                  type="button"
-                  class="flex min-h-[60px] touch-manipulation flex-col items-center justify-center px-1 py-2 active:bg-marca-suave"
-                  :aria-label="`Ver ${acceso.etiqueta.toLowerCase()}: ${acceso.cantidad}`"
-                  @click="irASocios(acceso.valor)"
-                >
-                  <span
-                    :class="[
-                      'font-display text-lg font-extrabold leading-none tabular-nums',
-                      acceso.valor === 'deben' && acceso.cantidad > 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-texto-fuerte'
-                    ]"
-                  >{{ acceso.cantidad }}</span>
-                  <span class="mt-1 flex items-center gap-0.5 text-[11px] font-bold text-marca-tinta">
-                    {{ acceso.etiqueta }}
-                    <ChevronDownIcon class="h-3 w-3" />
-                  </span>
-                </button>
-              </div>
-              <!-- En móvil la cuenta va plegada: es consulta, no lo primero que se busca -->
-              <button
-                type="button"
-                class="flex min-h-[52px] w-full touch-manipulation items-center gap-3 border-t border-borde-suave px-4 text-left active:bg-marca-suave lg:hidden"
-                :aria-expanded="cuentaAbierta"
-                aria-controls="cuenta-cierre"
-                @click="cuentaAbierta = !cuentaAbierta"
-              >
-                <!-- Verbo + chevron en círculo, como el «Ver desglose» de utilidades: que se lea como algo que se abre -->
-                <CalculatorIcon class="h-5 w-5 flex-shrink-0 text-marca-tinta" />
-                <span class="min-w-0 flex-1 text-sm font-bold text-marca-tinta">
-                  {{ cuentaAbierta ? 'Ocultar la cuenta' : 'Ver de dónde sale el total' }}
-                </span>
-                <span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
-                  <ChevronDownIcon :class="['h-4 w-4 transition-transform', cuentaAbierta ? 'rotate-180' : '']" />
-                </span>
-              </button>
-              <dl
-                id="cuenta-cierre"
-                :class="['divide-y divide-borde-suave border-t border-borde-suave lg:block', cuentaAbierta ? 'block' : 'hidden']"
-              >
-                <div class="flex min-h-[48px] items-center justify-between gap-3 px-4">
-                  <dt class="text-sm text-texto-secundario">Ahorros</dt>
+            <section class="rounded-2xl border border-borde/80 bg-superficie-tarjeta p-4 shadow-sm lg:p-5">
+              <h2 class="font-display text-base font-extrabold text-texto-fuerte lg:text-lg">Así se calcula el total</h2>
+              <dl class="mt-2">
+                <div class="flex min-h-[40px] items-center justify-between gap-3 py-1">
+                  <dt class="text-[15px] text-texto-medio">Ahorros</dt>
                   <dd class="font-display text-[15px] font-bold tabular-nums text-texto-fuerte">${{ formatMoney(totalAhorros) }}</dd>
                 </div>
-                <div v-if="utilidadesCierre && utilidadesCierre.bruto !== 0">
-                  <!-- Fila entera como botón: abre el desglose por concepto -->
-                  <button
-                    v-if="hayDesgloseUtilidades"
-                    type="button"
-                    class="flex min-h-[56px] w-full touch-manipulation items-center justify-between gap-3 px-4 text-left hover:bg-[#f6fbf7] oscuro:hover:bg-superficie-suave active:bg-marca-suave"
-                    aria-haspopup="dialog"
-                    @click="abrirDesgloseUtilidades"
-                  >
-                    <span class="min-w-0">
-                      <span class="block text-sm text-texto-secundario">+ Utilidades</span>
-                      <span class="block text-xs font-bold text-marca-tinta">Ver desglose</span>
-                    </span>
-                    <span class="flex flex-shrink-0 items-center gap-2">
-                      <span class="font-display text-[15px] font-bold tabular-nums text-texto-fuerte">${{ formatMoney(utilidadesCierre.bruto) }}</span>
-                      <span class="flex h-7 w-7 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
-                        <ChevronRightIcon class="h-4 w-4" />
-                      </span>
-                    </span>
-                  </button>
-                  <div v-else class="flex min-h-[48px] items-center justify-between gap-3 px-4">
-                    <dt class="text-sm text-texto-secundario">+ Utilidades</dt>
-                    <dd class="font-display text-[15px] font-bold tabular-nums text-texto-fuerte">${{ formatMoney(utilidadesCierre.bruto) }}</dd>
-                  </div>
-                </div>
-                <!--
-                  Administración: se aparta ANTES de repartir. Sin esta fila la suma de lo
-                  entregado no cuadraría con lo recogido y parecería que falta plata.
-                -->
-                <div
-                  v-if="administracionCierre && administracionCierre.monto > 0"
-                  class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2"
-                >
+                <div v-if="utilidadesCierre && utilidadesCierre.bruto !== 0" class="flex min-h-[48px] items-center justify-between gap-3 py-1">
                   <dt class="min-w-0">
-                    <span class="block text-sm text-texto-secundario">− Administración {{ administracionCierre.porcentaje }} %</span>
-                    <span class="block text-xs text-texto-suave">
-                      Sobre {{ administracionCierre.base === 'total' ? 'ahorros + utilidades' : 'las utilidades' }}
+                    <span class="block text-[15px] text-texto-medio">+ Utilidades</span>
+                    <span v-if="administracionCierre?.monto > 0" class="block text-xs text-texto-suave">
+                      Ya sin el {{ administracionCierre.porcentaje }} % de administración
                     </span>
                   </dt>
-                  <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums text-red-700 oscuro:text-red-300">
-                    −${{ formatMoney(administracionCierre.monto) }}
-                  </dd>
+                  <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums text-texto-fuerte">${{ formatMoney(utilidadesCierre.neto) }}</dd>
                 </div>
-                <div v-if="totalDescontado > 0" class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2">
-                  <dt class="min-w-0">
-                    <span class="block text-sm text-texto-secundario">− Deudas descontadas</span>
-                    <span class="block text-xs text-texto-suave">Saldo de préstamos pendientes</span>
-                  </dt>
-                  <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums text-red-700 oscuro:text-red-300">
-                    −${{ formatMoney(totalDescontado) }}
+                <div v-if="totalDescontado > 0" class="flex min-h-[40px] items-center justify-between gap-3 py-1 text-red-700 oscuro:text-red-300">
+                  <dt class="min-w-0 text-[15px]">− Préstamos y actividades</dt>
+                  <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums">−${{ formatMoney(totalDescontado) }}</dd>
+                </div>
+                <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t-2 border-texto-fuerte pt-3 lg:block">
+                  <dt class="text-sm font-extrabold text-texto-fuerte">= Total a entregar</dt>
+                  <dd class="font-display text-[26px] font-black leading-tight tabular-nums text-marca-tinta lg:mt-0.5 lg:text-4xl">
+                    ${{ formatMoney(totalCierreGeneral) }}
                   </dd>
                 </div>
               </dl>
+              <button
+                v-if="hayDesgloseUtilidades"
+                type="button"
+                class="mt-3 flex min-h-[44px] w-full touch-manipulation items-center justify-center rounded-xl bg-marca-suave px-3 text-sm font-extrabold text-marca-tinta"
+                aria-haspopup="dialog"
+                @click="abrirDesgloseUtilidades"
+              >
+                Ver detalle de utilidades
+              </button>
             </section>
+
+            <!--
+              Solo móvil: con la cuenta abierta, la lista queda fuera de la pantalla y nada
+              indicaba que estaba abajo. En escritorio las dos columnas ya se ven a la vez.
+            -->
+            <button
+              type="button"
+              class="flex min-h-[60px] w-full touch-manipulation items-center gap-3 rounded-2xl border border-marca-tinta-borde bg-superficie-tarjeta px-3.5 py-2.5 text-left shadow-sm active:bg-marca-suave lg:hidden"
+              @click="irASocios('todos')"
+            >
+              <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
+                <UsersIcon class="h-5 w-5" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] font-extrabold text-marca-tinta">Ver los {{ datosCierre.length }} socios</span>
+                <span class="block text-xs text-texto-suave">Cuánto recibe cada uno, aquí abajo</span>
+              </span>
+              <ChevronDownIcon class="h-5 w-5 flex-shrink-0 text-marca-tinta" />
+            </button>
 
             <!--
               Queda por cobrar: la deuda de quien se va debiendo más de lo que ahorró. No
@@ -246,7 +189,7 @@
             <div id="titulo-socios-cierre" class="scroll-mt-3 overflow-hidden rounded-2xl border border-borde/80 bg-superficie-tarjeta shadow-sm">
               <div class="space-y-3 border-b border-borde-suave p-3 sm:p-4 lg:flex lg:items-center lg:gap-4 lg:space-y-0">
                 <h2 class="hidden flex-1 font-display text-lg font-extrabold text-texto-fuerte lg:block">
-                  Detalle por socio
+                  Socios · {{ datosCierre.length }}
                 </h2>
                 <!-- Lupa por flex, no por `absolute`: en iOS el search cambia de alto al enfocar -->
                 <div class="flex min-h-[48px] items-center rounded-xl border border-borde bg-superficie-tarjeta focus-within:border-[#1B5E37] oscuro:focus-within:border-marca-tinta focus-within:ring-2 focus-within:ring-[#1B5E37]/15 lg:w-72">
@@ -260,9 +203,9 @@
                     class="min-w-0 flex-1 border-none bg-transparent px-2 py-2.5 text-base text-texto-fuerte placeholder-texto-tenue outline-none focus:ring-0 lg:text-sm"
                   />
                 </div>
-                <div class="flex gap-1.5" role="group" aria-label="Filtrar socios">
+                <div class="flex flex-wrap gap-1.5 lg:flex-nowrap" role="group" aria-label="Filtrar socios">
                   <button
-                    v-for="filtro in FILTROS_SOCIOS"
+                    v-for="filtro in filtrosSocios"
                     :key="filtro.valor"
                     type="button"
                     :aria-pressed="filtroSocios === filtro.valor"
@@ -272,7 +215,7 @@
                     ]"
                     @click="filtroSocios = filtro.valor"
                   >
-                    {{ filtro.etiqueta }}<template v-if="filtro.valor === 'todos'"> · {{ datosCierre.length }}</template>
+                    {{ filtro.etiqueta }}
                   </button>
                 </div>
               </div>
@@ -291,9 +234,9 @@
                     </th>
                     <th class="px-3 py-2.5 text-left">Socio</th>
                     <th class="px-3 py-2.5 text-right">Ahorro</th>
-                    <th class="px-3 py-2.5 text-right">Utilidades</th>
-                    <th class="px-3 py-2.5 text-right">Descuentos</th>
-                    <th class="px-3 py-2.5 text-right">A entregar</th>
+                    <th class="px-3 py-2.5 text-right">+ Utilidades</th>
+                    <th class="px-3 py-2.5 text-right">− Descuentos</th>
+                    <th class="px-3 py-2.5 text-right">= A entregar</th>
                     <th class="w-12 px-2 py-2.5"><span class="sr-only">Detalle</span></th>
                   </tr>
                 </thead>
@@ -350,6 +293,25 @@
                     </td>
                   </tr>
                 </tbody>
+                <!-- Siempre de todos, aunque haya filtro: es la misma cuenta del resumen -->
+                <tfoot>
+                  <tr class="border-t-2 border-texto-fuerte font-extrabold text-texto-fuerte">
+                    <td colspan="2" class="px-3 py-3">Total de los {{ datosCierre.length }} socios</td>
+                    <td class="px-3 py-3 text-right tabular-nums">${{ formatMoney(totalAhorros) }}</td>
+                    <td class="px-3 py-3 text-right tabular-nums">${{ formatMoney(utilidadesCierre?.neto || 0) }}</td>
+                    <td class="px-3 py-3 text-right tabular-nums" :class="totalDescontado > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
+                      {{ totalDescontado > 0 ? `−$${formatMoney(totalDescontado)}` : '—' }}
+                      <!-- Lo que no alcanzó a cruzarse no resta del total: se cobra aparte -->
+                      <span v-if="totalPorCobrar > 0" class="block text-[11px] font-bold text-orange-700 oscuro:text-orange-300">
+                        ${{ formatMoney(totalPorCobrar) }} por cobrar
+                      </span>
+                    </td>
+                    <td class="px-3 py-3 text-right font-display text-base font-black tabular-nums text-marca-tinta">
+                      ${{ formatMoney(totalCierreGeneral) }}
+                    </td>
+                    <td></td>
+                  </tr>
+                </tfoot>
               </table>
 
               <!-- Móvil: lista de filas tocables; el detalle y las acciones van en el modal -->
@@ -373,7 +335,8 @@
                         línea: juntas en una sola, el recorte con «…» se comía la de utilidades.
                       -->
                       <span class="block whitespace-nowrap text-xs tabular-nums text-texto-suave">Ahorro ${{ formatMoney(dato.ahorro) }}</span>
-                      <span class="block whitespace-nowrap text-xs font-bold tabular-nums text-marca-tinta">Utilidades ${{ formatMoney(dato.utilidades) }}</span>
+                      <span class="block whitespace-nowrap text-xs font-bold tabular-nums text-marca-tinta">+ Utilidades ${{ formatMoney(dato.utilidades) }}</span>
+                      <span v-if="dato.descuentos > 0" class="block whitespace-nowrap text-xs font-bold tabular-nums text-red-700 oscuro:text-red-300">− Descuentos ${{ formatMoney(dato.descuentos) }}</span>
                     </span>
                     <span class="flex flex-shrink-0 flex-col items-end">
                       <span class="font-display text-[15px] font-extrabold tabular-nums" :class="dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta'">
@@ -509,13 +472,13 @@ onMounted(precargarXlsxEnIos)
 import {
   ArrowDownTrayIcon,
   ArrowUpIcon,
-  CalculatorIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
-  MagnifyingGlassIcon
+  MagnifyingGlassIcon,
+  UsersIcon
 } from '@heroicons/vue/24/outline'
 import { useNatillerasStore } from '../../stores/natilleras'
 import { useColaboradoresStore } from '../../stores/colaboradores'
@@ -569,13 +532,6 @@ const puedeCerrarNatillera = computed(() => {
 const datosCierre = ref([])
 const busquedaCierre = ref('')
 
-const FILTROS_SOCIOS = [
-  { valor: 'todos', etiqueta: 'Todos' },
-  { valor: 'reciben', etiqueta: 'Reciben' },
-  { valor: 'deben', etiqueta: 'Deben' }
-]
-/** En móvil la cuenta del total arranca plegada; en escritorio siempre se ve. */
-const cuentaAbierta = ref(false)
 const filtroSocios = ref('todos')
 const socioAbierto = ref(null)
 const modalExportar = ref(false)
@@ -611,7 +567,7 @@ const datosCierreFiltrados = computed(() => {
     list = list.filter(d => (d.socio?.nombre || '').toLowerCase().includes(q) || (d.socio?.telefono || '').includes(q))
   }
   if (filtroSocios.value === 'deben') list = list.filter(d => (parseFloat(d.totalFinal) || 0) < 0)
-  if (filtroSocios.value === 'reciben') list = list.filter(d => (parseFloat(d.totalFinal) || 0) >= 0)
+  if (filtroSocios.value === 'prestamo') list = list.filter(d => (parseFloat(d.descuentos) || 0) > 0)
   return list
 })
 
@@ -647,9 +603,8 @@ const totalAhorros = computed(() =>
  * la cuenta del resumen cierra exacta con el total de arriba.
  */
 const totalDescontado = computed(() => {
-  const bruto = utilidadesCierre.value?.bruto || 0
-  const administracion = administracionCierre.value?.monto || 0
-  const diferencia = totalAhorros.value + bruto - administracion - totalCierreGeneral.value
+  const utilidadesNetas = utilidadesCierre.value?.neto || 0
+  const diferencia = totalAhorros.value + utilidadesNetas - totalCierreGeneral.value
   return diferencia >= 1 ? diferencia : 0
 })
 
@@ -737,11 +692,16 @@ function inicialesSocio(dato) {
   return (dato.socio?.nombre || 'S').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('')
 }
 
-const accesosSocios = computed(() => [
-  { valor: 'todos', etiqueta: 'Socios', cantidad: datosCierre.value.length },
-  { valor: 'reciben', etiqueta: 'Reciben', cantidad: datosCierre.value.length - sociosQueDeben.value },
-  { valor: 'deben', etiqueta: 'Deben', cantidad: sociosQueDeben.value }
-])
+// «Deben» solo aparece si hay alguien: un filtro que siempre da vacío estorba en móvil.
+const filtrosSocios = computed(() => {
+  const conPrestamo = datosCierre.value.filter(d => (parseFloat(d.descuentos) || 0) > 0).length
+  const filtros = [
+    { valor: 'todos', etiqueta: `Todos · ${datosCierre.value.length}` },
+    { valor: 'prestamo', etiqueta: `Con descuentos · ${conPrestamo}` }
+  ]
+  if (sociosQueDeben.value > 0) filtros.push({ valor: 'deben', etiqueta: `Deben · ${sociosQueDeben.value}` })
+  return filtros
+})
 
 // Lleva a la lista ya filtrada, sin tener que buscar a nadie.
 function irASocios(filtro) {
@@ -808,7 +768,7 @@ async function calcularDatosCierre() {
       .catch(e => console.warn('No se pudo guardar la foto de ganancias del portal:', e))
     utilidadesCierre.value = {
       bruto: result.totalUtilidadesBruto || 0,
-      neto: result.totalUtilidades || 0,
+      neto: result.totalUtilidadesNetas || 0,
       porTipo: result.utilidadesPorTipoBruto || {}
     }
     datosCierre.value = (result.socios || []).map(s => {
@@ -820,7 +780,10 @@ async function calcularDatosCierre() {
       const totalFinal = totalAEntregar - (s.descuentos || 0)
       return {
         ...s,
-        utilidades: s.utilidadesTotal,
+        // Netos en toda la vista y en el Excel: ahorro + utilidades = total a entregar.
+        ahorro: s.neto?.ahorro ?? s.ahorro,
+        utilidades: s.neto?.utilidadesTotal ?? s.utilidadesTotal,
+        utilidadesPorConcepto: s.neto?.utilidadesPorConcepto ?? s.utilidadesPorConcepto,
         totalAEntregar,
         totalFinal
       }
@@ -1138,6 +1101,7 @@ function htmlComprobanteSocio(dato) {
   if (dato.descuentos > 0 && dato.descuentosDesglose) {
     const desc = []
     if (dato.descuentosDesglose.prestamosPendientes > 0) desc.push(`Préstamos pendientes`)
+    if (dato.descuentosDesglose.actividadesPendientes > 0) desc.push(`Actividades pendientes`)
     if (dato.descuentosDesglose.cuotasSinPagar > 0) desc.push(`Cuotas en deuda`)
     if (desc.length > 0) {
       descuentosTexto = ` <span style="font-size: 11px; color: #6b7280; font-weight: normal;">(${desc.join(', ')})</span>`

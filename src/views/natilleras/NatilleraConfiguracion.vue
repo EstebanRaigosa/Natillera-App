@@ -2349,7 +2349,8 @@ async function cargarBaseAdministracion() {
       }, 0)
     }
 
-    const { porTipo } = await calcularUtilidadesReales(natId, { idsSocioNatillera: ids })
+    // Sin filtrar por activos, como el cierre: lo que dejó quien se retiró también cuenta.
+    const { porTipo } = await calcularUtilidadesReales(natId)
     const utilidades = Object.values(porTipo || {}).reduce((suma, v) => suma + v, 0)
 
     baseAdministracion.value = { cargando: false, cargado: true, ahorro, utilidades, total: 0 }

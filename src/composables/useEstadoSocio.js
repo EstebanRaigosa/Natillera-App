@@ -6,7 +6,7 @@ import { formatMoney } from '../utils/formatMoney'
 
 /*
  * Estado de cuenta de un socio: lo que ha ahorrado y lo que debe «a la fecha» (cuotas
- * pendientes y en mora, sanciones, actividades vencidas y cuotas de préstamo ya
+ * pendientes y en mora, sanciones, actividades que ya vencen y cuotas de préstamo ya
  * causadas). Lo usa la página «Notificar»; antes vivía dentro de NatilleraDetalle.
  */
 
@@ -200,19 +200,21 @@ export function construirEstadoSocio({ socio, natillera, cuotas = [], sancionesM
         let esPeriodoALaFecha = false
 
         if (fechaLimitePago) {
-          // Rifas y actividades con fecha límite: solo mostrar si la fecha actual es SUPERIOR a la fecha límite (ya venció) y está pendiente
+          // Se cobra desde el mismo día de la fecha límite, igual que las cuotas (que ese día ya
+          // son «pendiente»). Si se esperara al día siguiente, el estado enviado el día de
+          // pago traería la cuota pero no la rifa que vence con ella.
           try {
             let fechaLimite
             if (typeof fechaLimitePago === 'string' && fechaLimitePago.includes('-')) {
               const [y, m, d] = fechaLimitePago.split('-').map(Number)
               fechaLimite = new Date(y, (m || 1) - 1, d || 1)
-              fechaLimite.setHours(23, 59, 59, 999)
             } else {
               fechaLimite = new Date(fechaLimitePago)
             }
-            const hoyEod = new Date(hoy)
-            hoyEod.setHours(23, 59, 59, 999)
-            esPeriodoALaFecha = hoyEod.getTime() > fechaLimite.getTime()
+            fechaLimite.setHours(0, 0, 0, 0)
+            const inicioHoy = new Date(hoy)
+            inicioHoy.setHours(0, 0, 0, 0)
+            esPeriodoALaFecha = inicioHoy.getTime() >= fechaLimite.getTime()
           } catch (e) {
             esPeriodoALaFecha = false
           }

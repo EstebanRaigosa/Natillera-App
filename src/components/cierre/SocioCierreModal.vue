@@ -107,6 +107,19 @@
                 <span class="text-texto-suave">Préstamos pendientes</span>
                 <span class="tabular-nums text-texto-secundario">${{ formatMoney(dato.descuentosDesglose.prestamosPendientes) }}</span>
               </li>
+              <li v-if="dato.descuentosDesglose.actividadesPendientes > 0" class="text-xs">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-texto-suave">Actividades pendientes</span>
+                  <span class="tabular-nums text-texto-secundario">${{ formatMoney(dato.descuentosDesglose.actividadesPendientes) }}</span>
+                </div>
+                <!-- Cuáles: el administrador debe poder decirle al socio qué se le descontó -->
+                <ul v-if="dato.descuentosDesglose.actividadesDetalle?.length" class="mt-0.5 space-y-0.5 pl-3">
+                  <li v-for="(a, i) in dato.descuentosDesglose.actividadesDetalle" :key="i" class="flex items-center justify-between gap-3 text-[11px]">
+                    <span class="min-w-0 break-words text-texto-suave">{{ a.nombre }}</span>
+                    <span class="flex-shrink-0 tabular-nums text-texto-suave">${{ formatMoney(a.valor) }}</span>
+                  </li>
+                </ul>
+              </li>
               <li v-if="dato.descuentosDesglose.cuotasSinPagar > 0" class="flex items-center justify-between gap-3 text-xs">
                 <span class="text-texto-suave">Cuotas o sanciones pendientes</span>
                 <span class="tabular-nums text-texto-secundario">${{ formatMoney(dato.descuentosDesglose.cuotasSinPagar) }}</span>

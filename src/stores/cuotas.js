@@ -5,6 +5,7 @@ import { useNatillerasStore } from './natilleras'
 import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../composables/useAuditoria'
 import { fechaPagoAIso } from '../utils/formatDate'
 import { registrarMoraCobradaEnFondoNegativa } from '../composables/usePagoPrestamo'
+import { aplicarRecaudoRifaLiquidada } from '../composables/useRecaudoRifaLiquidada'
 
 /**
  * Misma lógica que calcularEstadoRealCuota en Cuotas.vue.
@@ -4438,8 +4439,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
    * Tipo de utilidad al que suma una actividad cuando se cobra desde una cuota.
    *
    * `registrarPagosActividades` (Cuotas.vue) suma lo cobrado a `utilidades_clasificadas` con el
-   * tipo de la actividad, salvo las rifas: esas solo suman al liquidarse desde el módulo de
-   * Actividades, así que al revertir un pago no hay nada que devolverles.
+   * tipo de la actividad, salvo las rifas: esas van por su propio camino (ver `reversionRifa`).
    *
    * @returns {string|null} tipo de utilidad, o null si la actividad no suma utilidad al cobrarse
    */
@@ -4447,6 +4447,34 @@ export const useCuotasStore = defineStore('cuotas', () => {
     const t = String(tipoActividad || 'otro').toLowerCase()
     const tipoUtilidad = t === 'rifa' ? 'rifas' : t
     return tipoUtilidad === 'rifas' ? null : tipoUtilidad
+  }
+
+  /*
+   * Un pago a una rifa YA liquidada le suma a sus totales (ingresos, utilidad y su fila de
+   * utilidad: `aplicarRecaudoRifaLiquidada`). Al eliminar ese pago desde Cuotas no se le
+   * restaba, y la rifa quedaba con un recaudo que nadie pagó (caso real: dos rifas mensuales
+   * con $586.361 y $587.341 de recaudo cuando entró $560.000 y $576.016).
+   *
+   * Devuelve lo que hay que restarle, por forma de pago y en negativo, o null si la fila no es
+   * de una rifa. Si la rifa no está liquidada, `aplicarRecaudoRifaLiquidada` no hace nada.
+   * Recibe la fila ANTES de actualizarla: el mixto se parte con su proporción de entonces.
+   */
+  function reversionRifa(fila, valor, formaPago) {
+    const actividadId = fila?.actividad?.id
+    if (!actividadId || valor <= 0 || String(fila.actividad.tipo || '').toLowerCase() !== 'rifa') return null
+    if (formaPago === 'efectivo') return { actividadId, efectivo: -valor }
+    if (formaPago === 'transferencia') return { actividadId, transferencia: -valor }
+    const ef = Number(fila.valor_pagado_efectivo) || 0
+    const tr = Number(fila.valor_pagado_transferencia) || 0
+    const quitarEf = ef + tr > 0 ? Math.round(valor * (ef / (ef + tr))) : valor
+    return { actividadId, efectivo: -quitarEf, transferencia: -(valor - quitarEf) }
+  }
+
+  async function revertirRifasLiquidadas(lista, problemas) {
+    for (const { actividadId, ...montos } of lista) {
+      const res = await aplicarRecaudoRifaLiquidada(actividadId, montos)
+      problemas.push(...(res?.problemas || []))
+    }
   }
 
   /**
@@ -4611,7 +4639,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
     if (!cuota?.socio_natillera_id) return { candidatas: [], mismoDia: false }
     const { data, error } = await supabase
       .from('socios_actividad')
-      .select('id, valor_pagado, valor_asignado, valor_pagado_efectivo, valor_pagado_transferencia, codigo_comprobante, fecha_pago, actividad:actividades(descripcion, tipo)')
+      .select('id, valor_pagado, valor_asignado, valor_pagado_efectivo, valor_pagado_transferencia, codigo_comprobante, fecha_pago, actividad:actividades(id, descripcion, tipo)')
       .eq('socio_natillera_id', cuota.socio_natillera_id)
       .gt('valor_pagado', 0)
       .order('fecha_pago', { ascending: false })
@@ -4799,6 +4827,8 @@ export const useCuotasStore = defineStore('cuotas', () => {
     // Lo que este pago sumó a `utilidades_clasificadas` por actividades, agrupado por tipo de
     // utilidad. Se llena al revertir cada actividad y se devuelve al fondo en el paso 3b.
     const utilidadActividadesPorTipo = {}
+    // Rifas liquidadas a las que este pago les sumó: se les resta en el paso 3c.
+    const rifasPorRevertir = []
 
     try {
       loading.value = true
@@ -4831,7 +4861,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
         try {
           const detalle = Array.isArray(h.detalle_actividades) ? h.detalle_actividades : []
           const conId = detalle.filter(d => d?.socio_actividad_id)
-          const columnasFila = 'id, valor_pagado, valor_asignado, valor_pagado_efectivo, valor_pagado_transferencia, codigo_comprobante, actividad:actividades(descripcion, tipo)'
+          const columnasFila = 'id, valor_pagado, valor_asignado, valor_pagado_efectivo, valor_pagado_transferencia, codigo_comprobante, actividad:actividades(id, descripcion, tipo)'
 
           let filasARevertir = []
           if (conId.length > 0) {
@@ -4923,6 +4953,8 @@ export const useCuotasStore = defineStore('cuotas', () => {
               continue
             }
             revertido.actividades += 1
+            const rifa = reversionRifa(fila, valor, formaPago)
+            if (rifa) rifasPorRevertir.push(rifa)
             // Lo cobrado por esta actividad también se sumó a las utilidades del fondo.
             const tipoUtil = tipoUtilidadDeActividad(tipo)
             if (tipoUtil) utilidadActividadesPorTipo[tipoUtil] = (utilidadActividadesPorTipo[tipoUtil] || 0) + valor
@@ -5118,6 +5150,9 @@ export const useCuotasStore = defineStore('cuotas', () => {
           problemas.push(`Utilidades del fondo: ${e.message}`)
         }
       }
+
+      // 3c. Rifas liquidadas: devolverles el recaudo y la utilidad que este pago les sumó.
+      if (rifasPorRevertir.length > 0) await revertirRifasLiquidadas(rifasPorRevertir, problemas)
 
       // ── 4. Revertir la propia cuota ──────────────────────────────────────────
       const nuevoValorPagado = Math.max(0, (Number(cuotaActual.valor_pagado) || 0) - vCuota)
@@ -5459,6 +5494,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
       // ── 1. Actividades cobradas en este pago ─────────────────────────────────
       // No hay enlace: se acotan por socio y día del pago (ver `buscarActividadesPagoDirecto`).
       const utilidadActividadesPorTipo = {}
+      const rifasPorRevertir = []
       if (vActividades > 0) {
         try {
           const { candidatas, mismoDia } = await buscarActividadesPagoDirecto(cuotaActual)
@@ -5501,6 +5537,8 @@ export const useCuotasStore = defineStore('cuotas', () => {
               continue
             }
             revertido.actividades += 1
+            const rifa = reversionRifa(fila, quitar, formaPago)
+            if (rifa) rifasPorRevertir.push(rifa)
             restante -= quitar
             const tipoUtil = tipoUtilidadDeActividad(fila.actividad?.tipo)
             if (tipoUtil) utilidadActividadesPorTipo[tipoUtil] = (utilidadActividadesPorTipo[tipoUtil] || 0) + quitar
@@ -5611,6 +5649,9 @@ export const useCuotasStore = defineStore('cuotas', () => {
           problemas.push(`Utilidades del fondo: ${e.message}`)
         }
       }
+
+      // 3c. Rifas liquidadas: devolverles el recaudo y la utilidad que este pago les sumó.
+      if (rifasPorRevertir.length > 0) await revertirRifasLiquidadas(rifasPorRevertir, problemas)
 
       // ── 4. Dejar la cuota sin pagos ──────────────────────────────────────────
       // La sanción vuelve a ser deuda: `valor_multa` guarda el total, no lo pendiente (RN-07).

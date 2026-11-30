@@ -1054,6 +1054,10 @@
                               <span class="text-red-700 oscuro:text-red-300">Préstamos pendientes:</span>
                               <span class="font-bold text-red-800 oscuro:text-red-300">${{ formatMoney(dato.descuentosDesglose.prestamosPendientes || 0) }}</span>
                             </span>
+                            <span v-if="(dato.descuentosDesglose.actividadesPendientes || 0) > 0" class="flex items-center gap-1.5 bg-red-50 oscuro:bg-red-500/15 px-2.5 py-1 rounded border border-red-200 oscuro:border-red-500/30">
+                              <span class="text-red-700 oscuro:text-red-300">Actividades pendientes:</span>
+                              <span class="font-bold text-red-800 oscuro:text-red-300">${{ formatMoney(dato.descuentosDesglose.actividadesPendientes || 0) }}</span>
+                            </span>
                             <span v-if="(dato.descuentosDesglose.cuotasSinPagar || 0) > 0" class="flex items-center gap-1.5 bg-red-50 oscuro:bg-red-500/15 px-2.5 py-1 rounded border border-red-200 oscuro:border-red-500/30">
                               <span class="text-red-700 oscuro:text-red-300">Cuotas sin pagar (en mora):</span>
                               <span class="font-bold text-red-800 oscuro:text-red-300">${{ formatMoney(dato.descuentosDesglose.cuotasSinPagar || 0) }}</span>
@@ -1132,6 +1136,10 @@
                       <div v-if="(dato.descuentosDesglose.prestamosPendientes || 0) > 0" class="bg-red-50 oscuro:bg-red-500/15 p-2 rounded-lg border border-red-200 oscuro:border-red-500/30">
                         <span class="text-[11px] text-red-700 oscuro:text-red-300 block mb-0.5">Préstamos pendientes</span>
                         <span class="font-semibold text-red-800 oscuro:text-red-300 text-[11px]">${{ formatMoney(dato.descuentosDesglose.prestamosPendientes || 0) }}</span>
+                      </div>
+                      <div v-if="(dato.descuentosDesglose.actividadesPendientes || 0) > 0" class="bg-red-50 oscuro:bg-red-500/15 p-2 rounded-lg border border-red-200 oscuro:border-red-500/30">
+                        <span class="text-[11px] text-red-700 oscuro:text-red-300 block mb-0.5">Actividades pendientes</span>
+                        <span class="font-semibold text-red-800 oscuro:text-red-300 text-[11px]">${{ formatMoney(dato.descuentosDesglose.actividadesPendientes || 0) }}</span>
                       </div>
                       <div v-if="(dato.descuentosDesglose.cuotasSinPagar || 0) > 0" class="bg-red-50 oscuro:bg-red-500/15 p-2 rounded-lg border border-red-200 oscuro:border-red-500/30">
                         <span class="text-[11px] text-red-700 oscuro:text-red-300 block mb-0.5">Cuotas sin pagar (en mora)</span>
@@ -1354,15 +1362,12 @@ async function ejecutarSimulador() {
     }
     
     const sociosMapeados = (result.socios || []).map(socio => {
-      // Calcular el total a entregar antes de descuentos
-      const totalAEntregar = (socio.ahorro || 0) + (socio.utilidadesTotal || 0)
-      // El total final es lo que se entrega menos lo que debe
-      const totalFinal = totalAEntregar - (socio.descuentos || 0)
-      
+      // Los mismos valores netos del cierre: sumar el bruto aquí ignoraba la administración.
       return {
         ...socio,
-        totalAEntregar,
-        totalFinal
+        ahorro: socio.neto?.ahorro ?? socio.ahorro,
+        utilidadesTotal: socio.neto?.utilidadesTotal ?? socio.utilidadesTotal,
+        utilidadesPorConcepto: socio.neto?.utilidadesPorConcepto ?? socio.utilidadesPorConcepto
       }
     })
 

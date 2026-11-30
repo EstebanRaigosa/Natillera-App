@@ -30,11 +30,6 @@ export async function guardarFotoGanancias(natilleraId, resultadoCierre, configC
        * NETOS del propio cierre (`s.neto`), los mismos de su comprobante de liquidación,
        * así que ni el porcentaje ni el monto llegan a su celular y las cifras cuadran con
        * el cierre al centavo.
-       *
-       * Antes se descontaba la administración entera de las ganancias. Con base «total»
-       * (ahorro + utilidades) eso les cargaba también la parte del ahorro, y cada concepto
-       * —los ingresos a utilidades registrados en Movimientos incluidos— salía en el
-       * portal bastante por debajo del cierre.
        */
       const netas = s.neto || { ahorro: s.ahorro, ...gananciasSinAdministracion(s) }
       return {

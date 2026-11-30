@@ -146,8 +146,25 @@
                 {{ todasSeleccionadas ? 'Quitar todas' : 'Elegir todas' }}
               </button>
             </div>
+            <!--
+              Por fecha de pago: elegir un día deja en la lista y en el comprobante solo lo que
+              se pagó ese día, ya marcado. Un <select> nativo y no chips: un socio puede tener
+              decenas de fechas, y en iOS abre su rueda de opciones sin código extra.
+            -->
+            <label v-if="fechasDisponibles.length > 1" class="mb-2 block">
+              <span class="mb-1 block text-xs font-semibold text-texto-medio">Fecha de pago</span>
+              <select
+                :value="fechaFiltro"
+                class="min-h-[44px] w-full touch-manipulation rounded-xl border border-borde bg-superficie-tarjeta px-3 text-base text-texto-fuerte focus:border-[#1B5E37] focus:outline-none focus:ring-2 focus:ring-[#1B5E37]/15 oscuro:focus:border-marca-tinta"
+                :disabled="seleccionBloqueada"
+                @change="elegirFecha($event.target.value)"
+              >
+                <option value="">Todas las fechas</option>
+                <option v-for="f in fechasDisponibles" :key="f.dia" :value="f.dia">{{ f.texto }}</option>
+              </select>
+            </label>
             <ul class="space-y-1.5">
-              <li v-for="p in periodos" :key="p.clave">
+              <li v-for="p in periodosVisibles" :key="p.clave">
                 <button
                   type="button"
                   role="checkbox"
@@ -662,6 +679,8 @@ async function cargarPagos({ conservarSeleccion = false } = {}) {
         if (!restantes.size) seleccion.delete(cuota.id)
       }
     }
+    // Tras eliminar pagos, el día elegido puede haberse quedado sin cuotas.
+    if (fechaFiltro.value && !fechasDisponibles.value.some(f => f.dia === fechaFiltro.value)) fechaFiltro.value = ''
     programarImagen()
   } catch (e) {
     errorCarga.value = e?.message || 'No se pudieron cargar los pagos'
@@ -1087,7 +1106,52 @@ function seleccionarUltimoDia() {
   lista.filter(p => p.dias.includes(ultimo)).forEach(p => seleccion.add(p.clave))
 }
 
-const todasSeleccionadas = computed(() => periodos.value.length > 0 && periodos.value.every(p => seleccion.has(p.clave)))
+// ---- Filtro por fecha de pago ----
+// Día local (AAAA-MM-DD, como `diaDe`) o '' para ver todas.
+const fechaFiltro = ref('')
+
+function textoDia(dia) {
+  return new Date(`${dia}T12:00:00`).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Días en que el socio pagó algo, del más reciente al más antiguo, con cuántas cuotas tocó. */
+const fechasDisponibles = computed(() => {
+  const conteo = new Map()
+  periodos.value.forEach(p => p.dias.forEach(d => conteo.set(d, (conteo.get(d) || 0) + 1)))
+  return [...conteo.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([dia, n]) => ({ dia, texto: `${textoDia(dia)} · ${n} ${n === 1 ? 'cuota' : 'cuotas'}` }))
+})
+
+const periodosVisibles = computed(() =>
+  fechaFiltro.value ? periodos.value.filter(p => p.dias.includes(fechaFiltro.value)) : periodos.value
+)
+
+/*
+ * Elegir un día marca todas las cuotas pagadas ese día y, en las que tienen abonos de
+ * varios días, deja solo los de ese: el comprobante muestra lo pagado en esa fecha y no
+ * el acumulado de la cuota. «Todas las fechas» devuelve los abonos completos sin tocar
+ * la selección.
+ */
+function elegirFecha(dia) {
+  if (seleccionBloqueada.value) return
+  fechaFiltro.value = dia
+  if (!dia) {
+    iniciarAbonosElegidos()
+    return
+  }
+  seleccion.clear()
+  periodosVisibles.value.forEach(p => seleccion.add(p.clave))
+  for (const { cuota, historial } of pagos.value) {
+    if (historial.length < 2) continue
+    const delDia = historial.filter(h => diaDe(h.fecha_pago) === dia).map(h => h.id)
+    // Si el pago de ese día no dejó fila en el historial (vino de Préstamos o Actividades),
+    // se conservan todos los abonos para no vaciar la cuota.
+    abonosElegidos.set(cuota.id, new Set(delDia.length > 0 ? delDia : historial.map(h => h.id)))
+  }
+}
+
+const todasSeleccionadas = computed(() => periodosVisibles.value.length > 0 && periodosVisibles.value.every(p => seleccion.has(p.clave)))
 
 function alternar(clave) {
   if (seleccionBloqueada.value) return
@@ -1095,10 +1159,11 @@ function alternar(clave) {
   else seleccion.add(clave)
 }
 
+// Con una fecha elegida, «Elegir/Quitar todas» actúa solo sobre las cuotas de ese día.
 function alternarTodas() {
   if (seleccionBloqueada.value) return
-  if (todasSeleccionadas.value) seleccion.clear()
-  else periodos.value.forEach(p => seleccion.add(p.clave))
+  if (todasSeleccionadas.value) periodosVisibles.value.forEach(p => seleccion.delete(p.clave))
+  else periodosVisibles.value.forEach(p => seleccion.add(p.clave))
 }
 
 const periodosElegidos = computed(() => periodos.value.filter(p => seleccion.has(p.clave)))
@@ -1158,7 +1223,8 @@ let temporizadorImagen = null
 let versionImagen = 0
 
 function nombreArchivo() {
-  return `comprobante-${(props.socioNombre || 'socio').trim().replace(/\s+/g, '-')}-${periodosElegidos.value.length}-cuotas.png`
+  const sufijo = fechaFiltro.value ? `-${fechaFiltro.value}` : ''
+  return `comprobante-${(props.socioNombre || 'socio').trim().replace(/\s+/g, '-')}-${periodosElegidos.value.length}-cuotas${sufijo}.png`
 }
 
 function programarImagen() {
@@ -1257,6 +1323,7 @@ watch([() => periodos.value.length, () => periodosElegidos.value.length, cargand
 watch(() => props.show, abierto => {
   if (abierto) {
     verTodosLosPagos.value = false
+    fechaFiltro.value = ''
     confirmacionEliminar.value = null
     errorEliminacion.value = ''
     avisosEliminacion.value = []

@@ -13187,7 +13187,23 @@ async function guardarEdicionCuota() {
     let valorCambio = false // Declarar fuera del bloque para que esté disponible después
     
     let datosActualizar = {}
-    
+
+    /*
+     * El campo del modal es «Valor pagado», pero sin abono al ahorro la rama de abajo lo
+     * guarda como VALOR DE LA CUOTA. Con sanción, actividades o préstamo ya pagados en ella,
+     * quien corrige escribe lo que se pagó y la cuota queda valiendo eso (pasó: una cuota de
+     * $75.000 quedó en $5.500 y desapareció de la vista). En ese caso no se toca nada: esos
+     * pagos se corrigen eliminándolos y registrándolos de nuevo.
+     */
+    if (!tienePagoParcial && !estaPagada && valorTotalAnterior > 0) {
+      notificationStore.warning(
+        'Esta cuota no tiene abono al ahorro, solo pagos de sanción, actividades o préstamo. Para corregirlos, elimina el pago desde «Comprobante de varias cuotas» y regístralo de nuevo.',
+        'Editar cuota',
+        8000
+      )
+      return
+    }
+
     // Si hay un pago parcial o la cuota está pagada, actualizar valor_pagado (reemplazar, no sumar)
     if (tienePagoParcial || estaPagada) {
       nuevoValorPagado = nuevoValor

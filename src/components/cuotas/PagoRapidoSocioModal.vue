@@ -99,9 +99,34 @@
         </div>
 
         <template v-else>
-          <!-- Cómo pagó: la forma decide el 4×1000. La fecha va en cada cuota. -->
+          <!--
+            Cómo pagó: la forma decide el 4×1000. La fecha de aquí vale para todas las cuotas
+            (un pago de varias suele ser de un mismo día); cada cuota puede cambiarla abajo.
+          -->
           <section class="space-y-3 rounded-xl border border-borde bg-superficie-suave/60 p-3">
             <SwitchSegmentado v-model="formaPago" :opciones="OPCIONES_FORMA_PAGO" aria-label="Forma de pago" :disabled="guardando" />
+            <div>
+              <p class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-texto-secundario">
+                <CalendarDaysIcon class="h-4 w-4 text-texto-tenue" aria-hidden="true" />
+                Fecha de pago para todas
+              </p>
+              <DateInput
+                :model-value="fechaGeneral"
+                :disabled="guardando"
+                @update:model-value="cambiarFechaGeneral"
+              />
+              <p v-if="cuotasConOtraFecha > 0" class="mt-1 text-xs text-texto-suave">
+                {{ cuotasConOtraFecha }} {{ cuotasConOtraFecha === 1 ? 'cuota tiene' : 'cuotas tienen' }} otra fecha.
+                <button
+                  type="button"
+                  class="min-h-[44px] touch-manipulation px-1 font-semibold text-marca-tinta"
+                  :disabled="guardando"
+                  @click="igualarFechas"
+                >
+                  Usar esta en todas
+                </button>
+              </p>
+            </div>
             <label
               v-if="formaPago === 'transferencia'"
               class="flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 text-sm font-semibold text-texto-medio"
@@ -193,6 +218,10 @@
                   <span class="flex-shrink-0 tabular-nums font-semibold" :class="linea.clase">${{ formatMoney(linea.valor) }}</span>
                 </li>
               </ul>
+              <!-- Mismo aviso que el pago normal: la sanción se mide hasta la fecha elegida -->
+              <p v-if="fila.multa !== fila.multaHoy" class="mx-3 mb-2 text-xs text-texto-suave">
+                Sanción calculada a la fecha del pago. Hoy sería ${{ formatMoney(fila.multaHoy) }}.
+              </p>
 
               <!--
                 Fecha de este pago: por defecto hoy. La sanción de la cuota se calcula a esta fecha.
@@ -351,17 +380,31 @@ const progreso = ref(0)
 
 const formaPago = ref('efectivo')
 const cobrar4x1000 = ref(false)
-// Fecha de pago por cuota (id → 'YYYY-MM-DD'). Sin entrada, hoy.
+// Fecha por defecto de todo el lote ('YYYY-MM-DD'); arranca en hoy.
+const fechaGeneral = ref(hoyIso)
+// Fechas propias de algunas cuotas (id → 'YYYY-MM-DD'). Sin entrada, la general.
 const fechas = ref(new Map())
 function fechaDe(cuotaId) {
-  return fechas.value.get(cuotaId) || hoyIso
+  return fechas.value.get(cuotaId) || fechaGeneral.value
 }
 function cambiarFecha(cuotaId, valor) {
   const nuevo = new Map(fechas.value)
-  // Vacía o futura no vale: vuelve a hoy.
-  if (!valor || valor > hoyIso) nuevo.delete(cuotaId)
+  // Vacía, futura o igual a la general: sigue a la general.
+  if (!valor || valor > hoyIso || valor === fechaGeneral.value) nuevo.delete(cuotaId)
   else nuevo.set(cuotaId, valor)
   fechas.value = nuevo
+}
+/*
+ * Cambiar la general la aplica a todas, también a las que tenían fecha propia: es lo que
+ * se espera al poner «la fecha del pago». Después se puede ajustar alguna a mano.
+ */
+function cambiarFechaGeneral(valor) {
+  fechaGeneral.value = !valor || valor > hoyIso ? hoyIso : valor
+  fechas.value = new Map()
+}
+const cuotasConOtraFecha = computed(() => fechas.value.size)
+function igualarFechas() {
+  fechas.value = new Map()
 }
 
 const socio = ref(null)
@@ -497,17 +540,19 @@ function ordenCuota(c) {
  * Antes se calculaba a la fecha para todas, y esa función supone que la cuota se sigue
  * debiendo: las ya pagadas salían con sanción y «en mora».
  */
-function sancionDe(cuota) {
+function sancionDe(cuota, fecha = fechaDe(cuota.id)) {
   if (!configSanciones.value?.activa || cuota.no_calcular_multa) return 0
   if (cuotaPagadaDentroDePlazo(cuota)) return 0
   const pagada = aNumero(cuota.valor_pagado_sancion)
   if (capitalCuotaCompleto(cuota)) {
     return Math.max(0, Math.round(multaGuardada(cuota) - pagada))
   }
-  let total = cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones.value, fechaDe(cuota.id), diasGracia.value, cuotas.value)
+  let total = cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones.value, fecha, diasGracia.value, cuotas.value)
   // Respaldo: vencida y con multa guardada, pero el cálculo a la fecha no dio nada (fechas de
   // mora incompletas en la fila). Se usa la guardada, que es la que muestra la vista de Cuotas.
-  if (!(total > 0) && enMoraPorFecha(cuota)) total = multaGuardada(cuota)
+  // Se mira a la fecha del pago, no a hoy: con una fecha anterior al vencimiento, la guardada
+  // volvía a colarse y la sanción no bajaba a cero.
+  if (!(total > 0) && enMoraPorFecha(cuota, fecha)) total = multaGuardada(cuota)
   return Math.max(0, Math.round(total - pagada))
 }
 
@@ -515,18 +560,19 @@ function multaGuardada(cuota) {
   return aNumero(cuota.valor_multa) || (aNumero(cuota.valor_multa_base) + aNumero(cuota.valor_multa_intereses))
 }
 
-/** Vencida: hoy es posterior a su vencimiento (o a la fecha límite más los días de gracia). */
-function enMoraPorFecha(cuota) {
+/** Vencida a esa fecha: posterior a su vencimiento (o a la fecha límite más los días de gracia). */
+function enMoraPorFecha(cuota, fecha = hoyIso) {
   const venc = String(cuota.fecha_vencimiento || '').slice(0, 10)
-  if (venc) return hoyIso > venc
+  if (venc) return fecha > venc
   const limite = String(cuota.fecha_limite || '').slice(0, 10)
   if (!limite) return false
   const [a, m, d] = limite.split('-').map(Number)
-  return hoyIso > isoLocal(new Date(a, m - 1, d + (diasGracia.value || 0)))
+  return fecha > isoLocal(new Date(a, m - 1, d + (diasGracia.value || 0)))
 }
 
-// El estado sale de lo que se ve en la tarjeta, no del `estado` guardado (puede estar viejo).
-function estadoDe(cuota, sancion) {
+// El estado sale de lo que se ve en la tarjeta, no del `estado` guardado (puede estar viejo),
+// y a la fecha del pago: pagada antes de vencer no está en mora.
+function estadoDe(cuota, sancion, fecha = hoyIso) {
   if (capitalCuotaCompleto(cuota)) {
     return sancion > 0
       ? { texto: 'Cuota pagada · debe sanción', clase: 'bg-red-100 oscuro:bg-red-500/15 text-red-800 oscuro:text-red-300' }
@@ -534,7 +580,7 @@ function estadoDe(cuota, sancion) {
   }
   // Mora es por fecha, no por sanción: sin multas activas o con «no calcular multa» una
   // cuota vencida sigue en mora aunque no cobre nada extra.
-  if (sancion > 0 || enMoraPorFecha(cuota)) {
+  if (sancion > 0 || enMoraPorFecha(cuota, fecha)) {
     return aNumero(cuota.valor_pagado) > 0
       ? { texto: 'En mora · pago parcial', clase: 'bg-red-100 oscuro:bg-red-500/15 text-red-800 oscuro:text-red-300' }
       : { texto: 'En mora', clase: 'bg-red-100 oscuro:bg-red-500/15 text-red-800 oscuro:text-red-300' }
@@ -582,7 +628,10 @@ const filas = computed(() => {
   return ordenadas
     .map(cuota => {
       const cuotaPend = Math.max(0, Math.round(aNumero(cuota.valor_cuota) - aNumero(cuota.valor_pagado)))
-      const multa = sancionDe(cuota)
+      const fechaPago = fechaDe(cuota.id)
+      const multa = sancionDe(cuota, fechaPago)
+      // La de hoy, solo para avisar si la fecha elegida la cambia (como el pago normal).
+      const multaHoy = fechaPago === hoyIso ? multa : sancionDe(cuota, hoyIso)
       const acts = actsPorCuota.get(cuota.id) || []
       // Cada cuota de préstamo lleva su mora a la fecha de este pago, calculada como en
       // Préstamos (capital pendiente × tasa/30 × días tras la gracia). Se cobra primero.
@@ -605,7 +654,8 @@ const filas = computed(() => {
       return {
         cuota,
         periodo: textoPeriodo(cuota),
-        estado: estadoDe(cuota, multa),
+        estado: estadoDe(cuota, multa, fechaPago),
+        multaHoy,
         vencida: String(cuota.fecha_limite || '').slice(0, 10) <= hoyIso,
         cuotaPend,
         multa,
@@ -853,6 +903,7 @@ watch(() => [props.show, props.socioNatilleraId], ([abierto]) => {
   }
   formaPago.value = 'efectivo'
   cobrar4x1000.value = false
+  fechaGeneral.value = hoyIso
   fechas.value = new Map()
   cargar()
 }, { immediate: true })
