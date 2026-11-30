@@ -228,8 +228,7 @@
           <section v-if="periodosElegidos.length > 0">
             <p v-if="!esReciboDePago" class="mb-2 text-xs font-bold uppercase tracking-wide text-texto-suave">Así se enviará</p>
             <!--
-              Misma línea que el comprobante de cierre: banda verde marca, el total arriba
-              en salvia, Mulish, sin degradados ni emojis. Estilos en línea a propósito:
+              Misma línea que el comprobante de cierre: banda verde marca, Mulish, sin degradados ni emojis. Estilos en línea a propósito:
               html-to-image no resuelve bien los colores modernos de Tailwind 4, y así la
               imagen sale igual en todos los navegadores.
             -->
@@ -238,32 +237,38 @@
               data-tema="claro"
               style="box-sizing: border-box; width: 100%; background: #ffffff; border-radius: 20px; overflow: hidden; border: 1px solid #e5e7eb; font-family: Mulish, system-ui, -apple-system, 'Segoe UI', sans-serif; color: #0f172a;"
             >
-              <div style="background: #1B5E37; color: #ffffff; padding: 18px 20px 16px;">
-                <TipoComprobante clave="cuota" titulo="Pago de cuotas" :detalle="conteoElegidos" />
-                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.22); display: flex; align-items: center; gap: 12px;">
-                  <span style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 9999px; background: rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800;">{{ iniciales }}</span>
-                  <span style="min-width: 0; font-size: 18px; font-weight: 800; line-height: 1.2;">{{ socioNombre }}</span>
+              <!--
+                Cabecera compacta, sin el sello `TipoComprobante`: con varias cuotas la lista es
+                lo largo, y la cabecera de antes ocupaba casi 300 px antes de la primera. No
+                lleva el total a propósito: ya cierra el comprobante, y repetirlo quitaba sitio.
+              -->
+              <div style="background: #1B5E37; color: #ffffff; padding: 12px 20px; display: flex; align-items: center; gap: 10px;">
+                <span style="flex-shrink: 0; width: 36px; height: 36px; border-radius: 9999px; background: #ffffff; display: flex; align-items: center; justify-content: center;">
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1B5E37" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="6" width="19" height="12" rx="2" />
+                    <circle cx="12" cy="12" r="2.6" />
+                    <path d="M6 12h.01M18 12h.01" />
+                  </svg>
+                </span>
+                <div style="flex: 1; min-width: 0;">
+                  <p style="margin: 0; font-size: 12px; font-weight: 700; line-height: 1.3; color: #D6EBDC;">Pago de {{ conteoElegidos }}</p>
+                  <p style="margin: 1px 0 0; font-size: 17px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; color: #ffffff;">{{ socioNombre }}</p>
                 </div>
               </div>
+              <p style="margin: 0; padding: 8px 20px; background: #E8F5E9; font-size: 12px; font-weight: 700; line-height: 1.3; color: #29543A;">{{ fechasElegidasTexto }} · {{ formasElegidasTexto }}</p>
 
-              <div style="padding: 16px 20px 4px;">
-                <!-- Lo que se venía a mirar -->
-                <div style="border-radius: 16px; padding: 14px 16px; text-align: center; background: #E8F5E9;">
-                  <p style="margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #1B5E37;">Total pagado</p>
-                  <p style="margin: 4px 0 0; font-size: 32px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; color: #1B5E37;">${{ formatMoney(totalGeneral) }}</p>
-                  <p style="margin: 6px 0 0; font-size: 12px; color: #475569;">{{ fechasElegidasTexto }} · {{ formasElegidasTexto }}</p>
-                </div>
-
+              <!-- Cada tarjeta trae 12px de margen superior: es la separación con la cabecera. -->
+              <div style="padding: 0 20px 4px;">
                 <!--
-                  Punto medio entre tarjeta y ticket: cada cuota en su tarjeta (fondo suave y
-                  borde verde) para ubicarla de un vistazo, pero con renglones de puntos guía y
+                  Punto medio entre tarjeta y ticket: cada periodo del socio (quincena o
+                  mes) en su tarjeta (fondo suave y borde verde, con sus conceptos unidos) para ubicarla de un vistazo, pero con renglones de puntos guía y
                   el corte con muescas antes del resumen, como un ticket. Lo pagado en ella
                   viene de donde venga (Cuotas, Préstamos o Actividades); las etiquetas y el
                   punto de cada renglón llevan el color de su concepto, el mismo del resumen.
                   Si quedó saldo, la tarjeta lo dice: «Pago parcial» y cuánto falta.
                 -->
                 <div
-                  v-for="p in periodosElegidos"
+                  v-for="p in tarjetasComprobante"
                   :key="p.clave"
                   style="margin-top: 12px; border-radius: 12px; padding: 10px 12px; border-left: 4px solid #1B5E37; background: #F3F9F4;"
                 >
@@ -295,7 +300,7 @@
                       <span style="white-space: nowrap; color: #334155; font-weight: 600;">${{ formatMoney(linea.valor) }}</span>
                     </div>
                   </div>
-                  <!-- Lo que quedó debiendo en esta cuota -->
+                  <!-- Lo que quedó debiendo de lo que hay en esta tarjeta -->
                   <div
                     v-if="p.pendiente > 0"
                     style="margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: #FFFBEB; border: 1px dashed #FCD34D;"
@@ -347,7 +352,7 @@
                     <span style="white-space: nowrap;">${{ formatMoney(pendienteGeneral) }}</span>
                   </div>
                   <div style="margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: #1B5E37; color: #ffffff; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                    <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;">Total</span>
+                    <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;">Total pagado</span>
                     <span style="font-size: 20px; font-weight: 800; white-space: nowrap;">${{ formatMoney(totalGeneral) }}</span>
                   </div>
                 </div>
@@ -435,7 +440,7 @@ import { useNotificationStore } from '../../stores/notifications'
 import { useCuotasStore } from '../../stores/cuotas'
 import { seleccionarPagosRegistrados, eliminarPagosSeleccionados } from '../../utils/seleccionarPagosRegistrados'
 import { formatMoney } from '../../utils/formatMoney'
-import TipoComprobante from '../comprobantes/TipoComprobante.vue'
+import { agruparPagosPorPeriodo, pendientesUnicos } from '../../utils/agruparPagosPorPeriodo'
 import { numeroWhatsApp } from '../../utils/telefono'
 import IconoWhatsApp from '../iconos/IconoWhatsApp.vue'
 
@@ -477,6 +482,8 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 const cargando = ref(false)
 const errorCarga = ref('')
 const pagos = ref([])
+// Decide si el comprobante lleva una tarjeta por quincena o por mes
+const periodicidadSocio = ref(null)
 const abonosPrestamo = ref([])
 const actividadesAparte = ref([])
 // Estado actual de lo pagado, para decir cuánto quedó pendiente: actividades del socio
@@ -621,11 +628,16 @@ async function cargarPagos({ conservarSeleccion = false } = {}) {
   cargando.value = true
   errorCarga.value = ''
   try {
-    const { data: cuotas, error } = await supabase
-      .from('cuotas')
-      .select('id, mes, anio, quincena, valor_cuota, valor_pagado, valor_pagado_sancion, valor_pagado_actividades, valor_pagado_efectivo, valor_pagado_transferencia, impuesto_4x1000, fecha_pago, tipo_pago')
-      .eq('socio_natillera_id', props.socioNatilleraId)
+    const [{ data: cuotas, error }, resSocio] = await Promise.all([
+      supabase
+        .from('cuotas')
+        .select('id, mes, anio, quincena, valor_cuota, valor_pagado, valor_pagado_sancion, valor_pagado_actividades, valor_pagado_efectivo, valor_pagado_transferencia, impuesto_4x1000, fecha_pago, tipo_pago')
+        .eq('socio_natillera_id', props.socioNatilleraId),
+      supabase.from('socios_natillera').select('periodicidad').eq('id', props.socioNatilleraId).maybeSingle()
+    ])
     if (error) throw error
+    // Si no se pudo leer, queda en null: el comprobante separa por quincena y no mezcla nada.
+    periodicidadSocio.value = resSocio.data?.periodicidad || null
     const ids = (cuotas || []).map(c => c.id)
     let historial = []
     let planPrestamo = []
@@ -770,21 +782,21 @@ function pendienteCuotaPrestamo(prestamoId, numero) {
   const pp = planSocio.value[`${prestamoId}-${numero}`]
   if (!pp || pp.pagada) return null
   const valor = saldo(pp.valor_cuota, pp.valor_pagado)
-  return valor > 0 ? { nombre: `Cuota préstamo #${numero}`, valor } : null
+  return valor > 0 ? { clave: `prestamo-${prestamoId}-${numero}`, tipo: 'prestamos', nombre: `Cuota préstamo #${numero}`, valor } : null
 }
 
 function pendienteActividad(id) {
   const sa = actividadesSocio.value[id]
   if (!sa) return null
   const valor = saldo(sa.valor_asignado, sa.valor_pagado)
-  return valor > 0 ? { nombre: sa.actividad?.descripcion || 'Actividad', valor } : null
+  return valor > 0 ? { clave: `actividad-${id}`, tipo: 'actividades', nombre: sa.actividad?.descripcion || 'Actividad', valor } : null
 }
 
 /** Pendientes de una cuota: la cuota misma, y las actividades y cuotas de préstamo que se abonaron con ella. */
 function pendientesDeCuota(c, detallesAct, detallesPre, plan, extra = []) {
   const lista = []
   const cuota = saldo(c.valor_cuota, c.valor_pagado)
-  if (cuota > 0) lista.push({ nombre: 'Cuota', valor: cuota })
+  if (cuota > 0) lista.push({ clave: `cuota-${c.id}`, tipo: 'cuota', nombre: 'Cuota', valor: cuota })
   const vistas = new Set()
   detallesAct.forEach(a => {
     if (!a.socio_actividad_id || vistas.has(a.socio_actividad_id)) return
@@ -802,7 +814,7 @@ function pendientesDeCuota(c, detallesAct, detallesPre, plan, extra = []) {
   })
   // Pendientes de lo pagado por fuera en esta cuota, sin repetir lo ya listado
   extra.forEach(p => {
-    if (!lista.some(l => l.nombre === p.nombre && l.valor === p.valor)) lista.push(p)
+    if (!lista.some(l => l.clave === p.clave)) lista.push(p)
   })
   return lista
 }
@@ -1168,6 +1180,14 @@ function alternarTodas() {
 
 const periodosElegidos = computed(() => periodos.value.filter(p => seleccion.has(p.clave)))
 
+// Las tarjetas del comprobante. La selección y los abonos siguen siendo por cuota.
+const tarjetasComprobante = computed(() =>
+  agruparPagosPorPeriodo(periodosElegidos.value, {
+    periodicidad: periodicidadSocio.value,
+    textoMes: p => textoPeriodo({ mes: p.mes, anio: p.anio })
+  })
+)
+
 const conteoElegidos = computed(() => {
   const n = periodosElegidos.value.length
   return `${n} ${n === 1 ? 'cuota' : 'cuotas'}`
@@ -1196,7 +1216,9 @@ const totalesPorConcepto = computed(() => {
 })
 
 const totalGeneral = computed(() => periodosElegidos.value.reduce((s, p) => s + p.total, 0))
-const pendienteGeneral = computed(() => periodosElegidos.value.reduce((s, p) => s + p.pendiente, 0))
+const pendienteGeneral = computed(() =>
+  pendientesUnicos(periodosElegidos.value.flatMap(p => p.pendientes)).reduce((s, p) => s + p.valor, 0)
+)
 
 const fechasElegidasTexto = computed(() => {
   const dias = [...new Set(periodosElegidos.value.flatMap(p => p.fechas.map(fechaCorta)))]
@@ -1208,10 +1230,6 @@ const formasElegidasTexto = computed(() => {
   const nombres = [...formas].sort().map(f => (f === 'transferencia' ? 'Transferencia' : 'Efectivo'))
   return nombres.length ? nombres.join(' y ') : '—'
 })
-
-const iniciales = computed(() =>
-  (props.socioNombre || 'Socio').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('')
-)
 
 const fechaEmision = new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
 

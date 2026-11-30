@@ -6100,7 +6100,7 @@
                 <div class="flex items-center justify-between">
                   <p class="text-xs text-texto-secundario">Total a pagar</p>
                   <p class="font-bold text-texto text-base">
-                    ${{ formatMoney(Math.max(0, getTotalAPagarConActividades(cuotaEditando)) + (cuotaEditando?.valor_pagado || 0) + (cuotaEditando?.valor_pagado_sancion || 0) + getTotalActividadesPagadasEditar() + getTotalCuotasPrestamosPagadasEditar()) }}
+                    ${{ formatMoney(Math.max(0, getTotalAPagar(cuotaEditando)) + (cuotaEditando?.valor_pagado || 0) + (cuotaEditando?.valor_pagado_sancion || 0) + getTotalActividadesPagadasEditar() + getTotalCuotasPrestamosPagadasEditar()) }}
                   </p>
                 </div>
                 <div class="flex items-center justify-between">
@@ -6112,7 +6112,7 @@
                 <div class="flex items-center justify-between">
                   <p class="text-xs text-texto-secundario">Pago pendiente</p>
                   <p :class="['font-bold text-base', cuotaEditando?.estado === 'mora' ? 'text-red-600 oscuro:text-red-300' : 'text-orange-600 oscuro:text-orange-300']">
-                    ${{ formatMoney(Math.max(0, getTotalAPagarConActividades(cuotaEditando))) }}
+                    ${{ formatMoney(Math.max(0, getTotalAPagar(cuotaEditando))) }}
                   </p>
                 </div>
               </div>
@@ -6256,6 +6256,9 @@
                   required
                 />
               </div>
+              <p v-if="editaPagoRegistrado && otrosConceptosEditar.total > 0" class="mt-2 text-xs text-texto-suave">
+                Incluye ${{ formatMoney(otrosConceptosEditar.total) }} de otros conceptos, que no se cambian aquí. Solo cambia el ahorro, hasta ${{ formatMoney(cuotaEditando?.valor_cuota || 0) }}.
+              </p>
             </div>
 
             <!-- 4×1000 opcional (solo transferencia): monto neto en el campo; el impuesto se suma si se marca -->
@@ -6820,6 +6823,7 @@ import PagoRapidoSocioModal from '../../components/cuotas/PagoRapidoSocioModal.v
 import { useNotificationStore } from '../../stores/notifications'
 import { useEditarSocio, cargarSocioNatillera, formularioSocioVacio, formularioDesdeSocio } from '../../composables/useEditarSocio'
 import { numeroWhatsApp } from '../../utils/telefono'
+import { otrosConceptosDeCuota, repartirEdicionPago } from '../../utils/edicionPagoCuota'
 import IconoWhatsApp from '../../components/iconos/IconoWhatsApp.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, inject } from 'vue'
 import { usePermisosNatillera } from '../../composables/usePermisosNatillera'
@@ -7738,6 +7742,11 @@ const cuotasPrestamosAbonadoPorPeriodo = ref(new Map())
 // Variables para el modal de editar
 const actividadesPagadasEditar = ref([]) // Actividades pagadas de la cuota que se está editando
 const cuotasPrestamosPagadasEditar = ref([]) // Cuotas de préstamos pagadas de la cuota que se está editando
+// Lo pagado con la cuota además del ahorro. Se fija al abrir, y es lo mismo que resta el guardado.
+const otrosConceptosEditar = ref(otrosConceptosDeCuota(null))
+const editaPagoRegistrado = computed(() =>
+  (cuotaEditando.value?.valor_pagado || 0) > 0 || (cuotaEditando.value?.estadoReal || cuotaEditando.value?.estado) === 'pagada'
+)
 const actividadesDesplegableAbiertoEditar = ref(false) // Estado del desplegable de actividades en modal editar
 const cuotasPrestamosDesplegableAbiertoEditar = ref(false) // Estado del desplegable de cuotas de préstamos en modal editar
 
@@ -9299,9 +9308,12 @@ const sancionSegunFechaPago = computed(() => {
   const configSanciones = natilleraConfigCache?.reglas_multas?.sanciones || null
   if (!configSanciones?.activa) return 0
 
-  const total = cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones, fecha, diasGracia.value)
-  const pagada = parseFloat(cuota.valor_pagado_sancion) || 0
-  return Math.max(0, total - pagada)
+  return cuotasStore.sancionPendienteAFecha(cuota, {
+    config: configSanciones,
+    fecha,
+    diasGracia: diasGracia.value,
+    periodicidad: natilleraConfigCache?.periodicidad
+  })
 })
 
 /** ¿La fecha elegida cambia la sanción respecto de la que se ve hoy? */
@@ -12847,35 +12859,28 @@ function obtenerAjustesFormateados(cuota) {
 }
 
 async function abrirModalEditar(cuota) {
+  const { data: historial, error: errorHistorial } = await supabase
+    .from('historial_pagos_cuota')
+    .select('*')
+    .eq('cuota_id', cuota.id)
+  // Sin el historial no se sabe cuánto fue a préstamos, y el total saldría incompleto.
+  if (errorHistorial) {
+    notificationStore.error('No se pudieron cargar los pagos de esta cuota. Intenta de nuevo.', 'Editar pago')
+    return
+  }
+
   cuotaEditando.value = cuota
   formEditarCuota.tipo_pago = cuota.tipo_pago || 'efectivo'
   formEditarCuota.fecha_pago = formatDateToLocalISO(cuota.fecha_pago) || getCurrentDateISO()
-  
-  // Cargar actividades y cuotas de préstamos pagadas
-  await cargarActividadesPagadasEditar(cuota)
-  await cargarCuotasPrestamosPagadasEditar(cuota)
-  
-  // Calcular el valor pagado total incluyendo actividades y cuotas de préstamos pagadas
-  const valorCuotaPagado = cuota.valor_pagado || 0
-  const valorSancionPagado = cuota.valor_pagado_sancion || 0
-  const totalActividadesPagadas = getTotalActividadesPagadasEditar()
-  const totalCuotasPrestamosPagadas = getTotalCuotasPrestamosPagadasEditar()
-  const valorPagadoTotal = valorCuotaPagado + valorSancionPagado + totalActividadesPagadas + totalCuotasPrestamosPagadas
-  
-  formEditarCuota.valor = valorPagadoTotal > 0 ? valorPagadoTotal : (cuota.valor_pagado || 0)
+  otrosConceptosEditar.value = otrosConceptosDeCuota(cuota, historial || [])
+  formEditarCuota.valor = (Number(cuota.valor_pagado) || 0) + otrosConceptosEditar.value.total
 
-  let sumGmfHist = 0
-  try {
-    const { data: histGmf } = await supabase
-      .from('historial_pagos_cuota')
-      .select('impuesto_4x1000')
-      .eq('cuota_id', cuota.id)
-    for (const r of histGmf || []) {
-      sumGmfHist += leerImpuesto4x1000DesdeHistorial(r)
-    }
-  } catch (e) {
-    console.warn('No se pudo leer GMF del historial para editar pago:', e?.message || e)
-  }
+  await Promise.all([
+    cargarActividadesPagadasEditar(historial || []),
+    cargarCuotasPrestamosPagadasEditar(historial || [])
+  ])
+
+  const sumGmfHist = (historial || []).reduce((suma, fila) => suma + leerImpuesto4x1000DesdeHistorial(fila), 0)
   impuesto4x1000AnteriorEditar.value = sumGmfHist
   formEditarCuota.aplicaImpuesto4x1000 =
     (cuota.tipo_pago || 'efectivo') === 'transferencia' && sumGmfHist > 0
@@ -12883,98 +12888,61 @@ async function abrirModalEditar(cuota) {
   modalEditarCuota.value = true
 }
 
-// Función para obtener el total de actividades pagadas en el modal de editar
 function getTotalActividadesPagadasEditar() {
-  return actividadesPagadasEditar.value.reduce((total, actividad) => {
-    return total + parseFloat(actividad.valor_pagado || 0)
-  }, 0)
+  return otrosConceptosEditar.value.actividades
 }
 
-// Función para obtener el total de cuotas de préstamos pagadas en el modal de editar
 function getTotalCuotasPrestamosPagadasEditar() {
-  return cuotasPrestamosPagadasEditar.value.reduce((total, cuotaPrestamo) => {
-    return total + parseFloat(cuotaPrestamo.valor_pagado || 0)
-  }, 0)
+  return otrosConceptosEditar.value.prestamos
 }
 
-// Función para cargar actividades pagadas de la cuota
-async function cargarActividadesPagadasEditar(cuota) {
-  if (!cuota || !cuota.socio_natillera_id) {
-    actividadesPagadasEditar.value = []
-    return
+/*
+ * Las dos listas del modal son informativas y salen del detalle de los pagos de ESTA cuota.
+ * Antes se buscaban por mes, y mostraban también lo pagado con la otra quincena. Los pagos
+ * antiguos no guardaron detalle: solo se ve su total.
+ */
+async function cargarActividadesPagadasEditar(historial) {
+  actividadesPagadasEditar.value = []
+  const pagado = new Map()
+  for (const linea of historial.flatMap(h => (Array.isArray(h.detalle_actividades) ? h.detalle_actividades : []))) {
+    if (!linea?.socio_actividad_id) continue
+    pagado.set(linea.socio_actividad_id, (pagado.get(linea.socio_actividad_id) || 0) + (Number(linea.valor) || 0))
   }
-
-  try {
-    const { data: sociosActividadData, error } = await supabase
-      .from('socios_actividad')
-      .select('*, actividad:actividades(*)')
-      .eq('socio_natillera_id', cuota.socio_natillera_id)
-      .in('estado', ['pagada', 'pagado'])
-      .eq('mes_pago', cuota.mes)
-      .eq('anio_pago', cuota.anio)
-      .gt('valor_pagado', 0)
-
-    if (error) {
-      console.error('Error cargando actividades pagadas:', error)
-      actividadesPagadasEditar.value = []
-      return
-    }
-
-    actividadesPagadasEditar.value = (sociosActividadData || []).filter(sa => sa.valor_pagado > 0)
-  } catch (error) {
+  if (pagado.size === 0) return
+  const { data, error } = await supabase
+    .from('socios_actividad')
+    .select('*, actividad:actividades(*)')
+    .in('id', [...pagado.keys()])
+  if (error) {
     console.error('Error cargando actividades pagadas:', error)
-    actividadesPagadasEditar.value = []
-  }
-}
-
-// Función para cargar cuotas de préstamos pagadas de la cuota
-async function cargarCuotasPrestamosPagadasEditar(cuota) {
-  if (!cuota || !cuota.socio_natillera_id) {
-    cuotasPrestamosPagadasEditar.value = []
     return
   }
+  actividadesPagadasEditar.value = (data || []).map(sa => ({ ...sa, valor_pagado: pagado.get(sa.id) }))
+}
 
-  try {
-    // Obtener préstamos del socio
-    const { data: prestamos, error: errorPrestamos } = await supabase
-      .from('prestamos')
-      .select('id')
-      .eq('socio_natillera_id', cuota.socio_natillera_id)
-      .eq('estado', 'activo')
-
-    if (errorPrestamos || !prestamos || prestamos.length === 0) {
-      cuotasPrestamosPagadasEditar.value = []
-      return
-    }
-
-    const prestamoIds = prestamos.map(p => p.id)
-    const mesActual = cuota.mes
-    const anioActual = cuota.anio
-
-    // Obtener cuotas de préstamos pagadas del período
-    const { data: planPagos, error: errorPlanPagos } = await supabase
-      .from('plan_pagos_prestamo')
-      .select('*, prestamo:prestamos(*)')
-      .in('prestamo_id', prestamoIds)
-      .gt('valor_pagado', 0)
-
-    if (errorPlanPagos) {
-      console.error('Error cargando cuotas de préstamos pagadas:', errorPlanPagos)
-      cuotasPrestamosPagadasEditar.value = []
-      return
-    }
-
-    // Filtrar por período y que tengan valor pagado
-    const fechaProyectada = new Date()
-    cuotasPrestamosPagadasEditar.value = (planPagos || []).filter(cp => {
-      if (!cp.fecha_proyectada) return false
-      const fecha = new Date(cp.fecha_proyectada)
-      return fecha.getMonth() + 1 === mesActual && fecha.getFullYear() === anioActual && cp.valor_pagado > 0
-    })
-  } catch (error) {
-    console.error('Error cargando cuotas de préstamos pagadas:', error)
-    cuotasPrestamosPagadasEditar.value = []
+async function cargarCuotasPrestamosPagadasEditar(historial) {
+  cuotasPrestamosPagadasEditar.value = []
+  const pagado = new Map()
+  const prestamoIds = new Set()
+  for (const linea of historial.flatMap(h => (Array.isArray(h.detalle_cuotas_prestamo) ? h.detalle_cuotas_prestamo : []))) {
+    if (!linea?.prestamo_id) continue
+    prestamoIds.add(linea.prestamo_id)
+    const clave = `${linea.prestamo_id}-${linea.numero_cuota}`
+    // La mora va aparte de `valor`, pero también salió de este pago
+    pagado.set(clave, (pagado.get(clave) || 0) + (Number(linea.valor) || 0) + (Number(linea.mora) || 0))
   }
+  if (prestamoIds.size === 0) return
+  const { data, error } = await supabase
+    .from('plan_pagos_prestamo')
+    .select('*')
+    .in('prestamo_id', [...prestamoIds])
+  if (error) {
+    console.error('Error cargando cuotas de préstamos pagadas:', error)
+    return
+  }
+  cuotasPrestamosPagadasEditar.value = (data || [])
+    .filter(cp => pagado.has(`${cp.prestamo_id}-${cp.numero_cuota}`))
+    .map(cp => ({ ...cp, valor_pagado: pagado.get(`${cp.prestamo_id}-${cp.numero_cuota}`) }))
 }
 
 
@@ -13173,13 +13141,10 @@ async function guardarEdicionCuota() {
     const tienePagoParcial = cuotaEditando.value.valor_pagado && cuotaEditando.value.valor_pagado > 0
     const estaPagada = (cuotaEditando.value.estadoReal || cuotaEditando.value.estado) === 'pagada'
     const valorPagadoAnterior = cuotaEditando.value.valor_pagado || 0
-    const valorPagadoSancionAnterior = cuotaEditando.value.valor_pagado_sancion || 0
-    
-    // Calcular el valor total anterior (cuota + sanciones + actividades + préstamos)
-    const actividadesPagadasAnterior = getActividadesInfoSocio(cuotaEditando.value).pagadas || 0
-    const cuotasPrestamosPagadasAnterior = getTotalCuotasPrestamosPagadasSocioSync(cuotaEditando.value) || 0
-    const valorTotalAnterior = valorPagadoAnterior + valorPagadoSancionAnterior + actividadesPagadasAnterior + cuotasPrestamosPagadasAnterior
-    
+    // Los mismos montos con los que se armó el total al abrir el modal
+    const otros = otrosConceptosEditar.value
+    const valorTotalAnterior = Number(valorPagadoAnterior) + otros.total
+
     // Declarar variables de código de comprobante fuera del bloque condicional
     let nuevoCodigoComprobante = null
     const codigoAnterior = cuotaEditando.value.codigo_comprobante
@@ -13207,12 +13172,23 @@ async function guardarEdicionCuota() {
     // Si hay un pago parcial o la cuota está pagada, actualizar valor_pagado (reemplazar, no sumar)
     if (tienePagoParcial || estaPagada) {
       nuevoValorPagado = nuevoValor
-      // Calcular el nuevo estado basado en el valor pagado (incluyendo sanción)
+      const reparto = repartirEdicionPago({ total: nuevoValor, valorCuota, otros: otros.total })
+      if (!reparto.ok) {
+        notificationStore.warning(
+          `El total debe estar entre $${formatMoney(reparto.minimo)} y $${formatMoney(reparto.maximo)}. Aquí solo cambia el ahorro, que no puede pasar del valor de la cuota. Para corregir una sanción, actividad o préstamo, elimina su pago desde «Comprobante de varias cuotas» y regístralo de nuevo.`,
+          'Editar pago',
+          8000
+        )
+        return
+      }
+      const nuevoAhorro = reparto.ahorro
+
+      // El estado depende del ahorro, no del total: una rifa no completa la cuota. Una cuota
+      // que ya estaba pagada y conserva el ahorro completo sigue pagada.
       const sancion = getSancionCuota(cuotaEditando.value)
-      const totalAPagar = valorCuota + sancion
       let nuevoEstado
-      
-      if (nuevoValorPagado >= totalAPagar) {
+
+      if (nuevoAhorro >= valorCuota && (estaPagada || sancion <= 0)) {
         nuevoEstado = 'pagada'
       } else if (nuevoValorPagado > 0) {
         // Pago parcial: calcular estado según fecha límite y fecha de vencimiento
@@ -13364,33 +13340,14 @@ async function guardarEdicionCuota() {
           : cuotaEditando.value.fecha_pago
       }
       
-      // Calcular el desglose del nuevo valor total
-      // El nuevoValor es el total pagado (cuota + sanción + actividades + préstamos)
-      // Necesitamos desglosarlo correctamente
-      const valorSancionActual = cuotaEditando.value.valor_pagado_sancion || 0
-      const valorActividadesActual = cuotaEditando.value.valor_pagado_actividades || 0
-      
-      // Obtener el total de cuotas de préstamos pagadas (puede no estar en la cuota directamente)
-      const valorCuotasPrestamosActual = getTotalCuotasPrestamosPagadasSocioSync(cuotaEditando.value) || 0
-      
-      // El valor de la cuota base es el total menos los otros conceptos
-      const nuevoValorCuotaBase = Math.max(0, nuevoValorPagado - valorSancionActual - valorActividadesActual - valorCuotasPrestamosActual)
-      
+      // Solo cambia el ahorro; sanción, actividades y préstamos se quedan como están.
       datosActualizar = {
-        valor_pagado: nuevoValorCuotaBase,
-        valor_pagado_sancion: valorSancionActual,
-        valor_pagado_actividades: valorActividadesActual,
+        valor_pagado: nuevoAhorro,
         estado: nuevoEstado,
         fecha_pago: fechaPagoActualizada,
         // El 4×1000 se recalcula entero al editar, así que aquí se REEMPLAZA (no acumula).
         // 0 si la edición dejó de aplicar GMF (efectivo o casilla desmarcada).
         impuesto_4x1000: nuevoImpuestoGmfEditar
-      }
-      
-      // Solo agregar valor_pagado_cuotas_prestamos si el campo existe en la tabla
-      // (puede que no exista en todas las versiones de la BD)
-      if (cuotaEditando.value.hasOwnProperty('valor_pagado_cuotas_prestamos')) {
-        datosActualizar.valor_pagado_cuotas_prestamos = valorCuotasPrestamosActual
       }
       
       // Agregar tipo_pago si se proporciona
@@ -15884,7 +15841,7 @@ function primeConfigSync() {
   natilleraNombre.value = data.nombre
   mesInicio.value = data.mes_inicio || 1
   mesFin.value = data.mes_fin || 11
-  diasGracia.value = data.reglas_multas?.dias_gracia || 3
+  diasGracia.value = data.reglas_multas?.dias_gracia ?? 3
   sancionesActivas.value = data.reglas_multas?.sanciones?.activa || false
   const anio = data.anio_inicio ?? data.anio ?? new Date().getFullYear()
   anioNatillera.value = Number(anio)
@@ -15900,7 +15857,7 @@ async function cargarNatillera() {
     natilleraNombre.value = data.nombre
     mesInicio.value = data.mes_inicio || 1
     mesFin.value = data.mes_fin || 11
-    diasGracia.value = data.reglas_multas?.dias_gracia || 3
+    diasGracia.value = data.reglas_multas?.dias_gracia ?? 3
     sancionesActivas.value = data.reglas_multas?.sanciones?.activa || false
 
     let anioCargado = data.anio_inicio ?? data.anio ?? new Date().getFullYear()
@@ -15924,7 +15881,7 @@ async function cargarNatillera() {
     mesFin.value = data.mes_fin || 11
     
     // Cargar días de gracia y sanciones de la misma consulta
-    diasGracia.value = data.reglas_multas?.dias_gracia || 3
+    diasGracia.value = data.reglas_multas?.dias_gracia ?? 3
     sancionesActivas.value = data.reglas_multas?.sanciones?.activa || false
     
     // Usar anio_inicio como año base

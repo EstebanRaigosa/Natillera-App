@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { calcularUtilidadesReales } from '../composables/useUtilidadesReales'
 import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../composables/useAuditoria'
 import { useAuthStore } from './auth'
+import { calcularSancion } from '../utils/calculoSanciones'
 
 export const useNatillerasStore = defineStore('natilleras', () => {
   const natilleras = ref([])
@@ -918,160 +919,22 @@ export const useNatillerasStore = defineStore('natilleras', () => {
       // reglas_multas ya viene en nat (fetchNatillera hace select('*'))
       configSanciones = nat.reglas_multas?.sanciones || null
       const diasGracia = nat.reglas_multas?.dias_gracia ?? 3
-      const interesesConfigNat = configSanciones?.interesesAdicionales ?? configSanciones?.intereses_adicionales ?? {}
-      const interesesActivoNat = interesesConfigNat.activo === true || interesesConfigNat.activo === 'true' || interesesConfigNat.activo === 1
-      const interesesDiasNat = Number(interesesConfigNat.dias) || 2
-      const interesesValorNat = Number(interesesConfigNat.valor) || 0
-      
-        // Calcular sanciones dinámicas para cuotas en mora si las sanciones están activas
-        if (configSanciones?.activa) {
-          const periodicidadNatillera = nat?.periodicidad || 'mensual'
-          const cuotasMora = cuotas.filter(c => c.estado === 'mora')
-          
-          // Función para obtener valor de sanción por posición (escalonada acumulativa)
-          function obtenerValorSancionPorPosicion(configSanciones, posicion) {
-            if (configSanciones.tipo === 'simple') {
-              return configSanciones.valorFijo || 0
-            } else if (configSanciones.tipo === 'escalonada') {
-              const niveles = configSanciones.niveles || []
-              if (niveles.length === 0) return 0
-
-              const nivelesOrdenados = [...niveles].sort((a, b) => a.cuotas - b.cuotas)
-              
-              for (const nivel of nivelesOrdenados) {
-                if (posicion <= nivel.cuotas) {
-                  return nivel.valor || 0
-                }
-              }
-              
-              return nivelesOrdenados[nivelesOrdenados.length - 1]?.valor || 0
-            }
-            return 0
-          }
-
-          // Agrupar cuotas en mora por socio y ordenarlas por fecha_limite (más antigua primero)
-          const cuotasPorSocio = {}
-          cuotasMora.forEach(c => {
-            if (!cuotasPorSocio[c.socio_natillera_id]) {
-              cuotasPorSocio[c.socio_natillera_id] = []
-            }
-            cuotasPorSocio[c.socio_natillera_id].push(c)
-          })
-          Object.keys(cuotasPorSocio).forEach(socioId => {
-            cuotasPorSocio[socioId].sort((a, b) => {
-              const fechaA = new Date(a.fecha_limite || a.fecha_vencimiento || 0)
-              const fechaB = new Date(b.fecha_limite || b.fecha_vencimiento || 0)
-              return fechaA - fechaB
-            })
-          })
-
-          // Calcular sanciones por cuota: intereses adicionales repartidos por tramo (solo días entre esta cuota y la siguiente)
-          Object.keys(cuotasPorSocio).forEach(socioId => {
-            const cuotasSocio = cuotasPorSocio[socioId]
-            let posicionAcumulativa = 1
-
-            cuotasSocio.forEach((cuota, indexEnSocio) => {
-              const periodicidadSocio = cuota.socio_natillera?.periodicidad || (cuota.quincena === 0 || cuota.quincena === null ? 'mensual' : 'quincenal')
-              const esMensualEnQuincenal = periodicidadNatillera === 'quincenal' && periodicidadSocio === 'mensual'
-
-              let multaBase = 0
-
-              if (configSanciones.tipo === 'simple') {
-                multaBase = configSanciones.valorFijo || 0
-              } else if (configSanciones.tipo === 'escalonada') {
-                if (esMensualEnQuincenal) {
-                  const sancionPos1 = obtenerValorSancionPorPosicion(configSanciones, posicionAcumulativa)
-                  const sancionPos2 = obtenerValorSancionPorPosicion(configSanciones, posicionAcumulativa + 1)
-                  multaBase = sancionPos1 + sancionPos2
-                  posicionAcumulativa += 2
-                } else {
-                  multaBase = obtenerValorSancionPorPosicion(configSanciones, posicionAcumulativa)
-                  posicionAcumulativa += 1
-                }
-              } else if (configSanciones.tipo === 'diaria') {
-                // Sanción diaria por TRAMO: días desde primer día en mora de esta cuota hasta el día anterior al primer día en mora de la siguiente (o hasta hoy).
-                function obtenerInicioMoraNat(c, diasG) {
-                  const fl = c.fecha_limite
-                  if (!fl) return null
-                  const str = String(fl).substring(0, 10)
-                  const [anio, mes, dia] = str.split('-').map(Number)
-                  if (Number.isNaN(anio) || Number.isNaN(mes) || Number.isNaN(dia)) return null
-                  const fechaVenc = new Date(anio, mes - 1, dia)
-                  fechaVenc.setDate(fechaVenc.getDate() + (diasG || 0) + 1)
-                  fechaVenc.setHours(0, 0, 0, 0)
-                  return fechaVenc.toISOString().split('T')[0]
-                }
-                const fechaInicioMoraNat = cuota.fecha_inicio_mora ? String(cuota.fecha_inicio_mora).substring(0, 10) : null
-                const fechaInicioNat = fechaInicioMoraNat || obtenerInicioMoraNat(cuota, diasGracia)
-                if (fechaInicioNat) {
-                  const [a, m, d] = fechaInicioNat.split('-').map(Number)
-                  const inicioTramo = new Date(a, m - 1, d)
-                  inicioTramo.setHours(0, 0, 0, 0)
-                  const hoy = new Date()
-                  hoy.setHours(0, 0, 0, 0)
-                  let finTramo = hoy
-                  if (indexEnSocio + 1 < cuotasSocio.length) {
-                    const sigCuota = cuotasSocio[indexEnSocio + 1]
-                    const sigInicio = sigCuota.fecha_inicio_mora ? String(sigCuota.fecha_inicio_mora).substring(0, 10) : obtenerInicioMoraNat(sigCuota, diasGracia)
-                    if (sigInicio) {
-                      const [aS, mS, dS] = sigInicio.split('-').map(Number)
-                      finTramo = new Date(aS, mS - 1, dS)
-                      finTramo.setDate(finTramo.getDate() - 1)
-                      finTramo.setHours(0, 0, 0, 0)
-                    }
-                  }
-                  if (finTramo.getTime() < inicioTramo.getTime()) finTramo = new Date(inicioTramo)
-                  const diasEnTramoNat = Math.max(0, Math.floor((finTramo.getTime() - inicioTramo.getTime()) / (1000 * 60 * 60 * 24)) + 1)
-                  multaBase = (configSanciones.valorPorDia || 0) * diasEnTramoNat
-                }
-              }
-              
-              let interesesAdicionales = 0
-              const fechaLimiteRawNat = cuota.fecha_limite
-              const fechaLimiteStrNat = fechaLimiteRawNat ? String(fechaLimiteRawNat).substring(0, 10) : ''
-              if (configSanciones.tipo !== 'diaria' && fechaLimiteStrNat && interesesActivoNat && interesesDiasNat > 0 && interesesValorNat > 0) {
-                const partesNat = fechaLimiteStrNat.split('-')
-                const anioNat = parseInt(partesNat[0], 10)
-                const mesNat = parseInt(partesNat[1], 10) - 1
-                const diaNat = parseInt(partesNat[2], 10)
-                if (!Number.isNaN(anioNat) && !Number.isNaN(mesNat) && !Number.isNaN(diaNat)) {
-                  const fechaLimiteCuota = new Date(anioNat, mesNat, diaNat)
-                  fechaLimiteCuota.setHours(0, 0, 0, 0)
-                  const hoy = new Date()
-                  hoy.setHours(0, 0, 0, 0)
-                  const primeraDiaMora = new Date(fechaLimiteCuota)
-                  primeraDiaMora.setDate(primeraDiaMora.getDate() + diasGracia + 1)
-                  let finTramo = hoy
-                  if (indexEnSocio + 1 < cuotasSocio.length) {
-                    const sigRawNat = cuotasSocio[indexEnSocio + 1].fecha_limite
-                    const sigNat = sigRawNat ? String(sigRawNat).substring(0, 10) : ''
-                    if (sigNat) {
-                      const [a, m, d] = sigNat.split('-').map(x => parseInt(x, 10))
-                      if (!Number.isNaN(a) && !Number.isNaN(m) && !Number.isNaN(d)) {
-                        const fechaVencimientoSiguiente = new Date(a, m - 1, d)
-                        fechaVencimientoSiguiente.setDate(fechaVencimientoSiguiente.getDate() + diasGracia)
-                        finTramo = new Date(fechaVencimientoSiguiente)
-                        finTramo.setDate(finTramo.getDate() - 1)
-                        finTramo.setHours(0, 0, 0, 0)
-                      }
-                    }
-                  }
-                  if (finTramo.getTime() < primeraDiaMora.getTime()) {
-                    finTramo = new Date(hoy)
-                    finTramo.setHours(0, 0, 0, 0)
-                  }
-                  const diffMs = finTramo.getTime() - primeraDiaMora.getTime()
-                  const diasEnMoraTramo = diffMs < 0 ? 0 : Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1
-                  if (diasEnMoraTramo > 0) {
-                    interesesAdicionales = Math.round((diasEnMoraTramo / interesesDiasNat) * interesesValorNat)
-                  }
-                }
-              }
-              
-              sancionesDinamicas[cuota.id] = multaBase + interesesAdicionales
-            })
-          })
-        }
+      // El mismo cálculo de la lista de Cuotas y de los pagos
+      if (configSanciones?.activa) {
+        const cuotasPorSocio = new Map()
+        cuotas.forEach(c => {
+          if (!cuotasPorSocio.has(c.socio_natillera_id)) cuotasPorSocio.set(c.socio_natillera_id, [])
+          cuotasPorSocio.get(c.socio_natillera_id).push(c)
+        })
+        cuotas.filter(c => c.estado === 'mora').forEach(c => {
+          sancionesDinamicas[c.id] = calcularSancion(c, {
+            config: configSanciones,
+            diasGracia,
+            periodicidad: nat?.periodicidad || 'mensual',
+            cuotas: cuotasPorSocio.get(c.socio_natillera_id)
+          }).total
+        })
+      }
     } catch (e) {
       console.error('Error obteniendo configuración de sanciones:', e)
     }

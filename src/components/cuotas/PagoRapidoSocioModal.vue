@@ -345,7 +345,7 @@ import { useBodyScrollLock } from '../../composables/useBodyScrollLock'
 import { useTapadoInferior } from '../../composables/useTapadoInferior'
 import { registrarPagoCompletoDeCuota, calcular4x1000 } from '../../composables/usePagoCuotaCompleto'
 import { repartirPagoPrioritario } from '../../utils/repartirPagoPrioritario'
-import { useCuotasStore, capitalCuotaCompleto, cuotaPagadaDentroDePlazo } from '../../stores/cuotas'
+import { useCuotasStore, capitalCuotaCompleto } from '../../stores/cuotas'
 import { useNotificationStore } from '../../stores/notifications'
 import { formatMoney } from '../../utils/formatMoney'
 import { parseDateLocal } from '../../utils/formatDate'
@@ -414,6 +414,7 @@ const actividades = ref([])
 const cuotasPrestamo = ref([])
 const configSanciones = ref(null)
 const diasGracia = ref(3)
+const periodicidadNatillera = ref('mensual')
 const seleccion = ref(new Set())
 
 useBodyScrollLock(computed(() => props.show))
@@ -439,7 +440,7 @@ async function cargar() {
   valoresOtro.value = new Map()
   try {
     const [natRes, snRes, cuotasRes, saRes, prestRes] = await Promise.all([
-      supabase.from('natilleras').select('reglas_multas, reglas_interes').eq('id', props.natilleraId).single(),
+      supabase.from('natilleras').select('reglas_multas, reglas_interes, periodicidad').eq('id', props.natilleraId).single(),
       supabase.from('socios_natillera').select('id, periodicidad, socio:socios(nombre, telefono)').eq('id', props.socioNatilleraId).single(),
       supabase.from('cuotas').select('*').eq('socio_natillera_id', props.socioNatilleraId),
       supabase.from('socios_actividad').select('*').eq('socio_natillera_id', props.socioNatilleraId).in('estado', ['pendiente', 'parcial', 'mora']),
@@ -449,6 +450,7 @@ async function cargar() {
 
     configSanciones.value = natRes.data?.reglas_multas?.sanciones || null
     diasGracia.value = natRes.data?.reglas_multas?.dias_gracia ?? 3
+    periodicidadNatillera.value = natRes.data?.periodicidad || 'mensual'
     // Mora de préstamos: mismas reglas que Préstamos (tasa de mora y gracia del préstamo)
     reglasMora.value = reglasMoraNatillera(natRes.data || {})
     socio.value = {
@@ -533,31 +535,17 @@ function ordenCuota(c) {
 }
 
 /*
- * Sanción pendiente, con las reglas de la vista de Cuotas:
- *  · Pagada a tiempo: ninguna.
- *  · Cuota ya pagada, pero tarde: la multa quedó fija al pagarla; se debe lo que falte de esa.
- *  · Cuota con saldo: la multa corre hasta la fecha del pago (calcularSancionCuotaAFecha).
- * Antes se calculaba a la fecha para todas, y esa función supone que la cuota se sigue
- * debiendo: las ya pagadas salían con sanción y «en mora».
+ * Sanción pendiente a la fecha del pago. Es el mismo cálculo de la lista de Cuotas y del pago
+ * normal (utils/calculoSanciones): aquí no se calcula nada propio.
  */
 function sancionDe(cuota, fecha = fechaDe(cuota.id)) {
-  if (!configSanciones.value?.activa || cuota.no_calcular_multa) return 0
-  if (cuotaPagadaDentroDePlazo(cuota)) return 0
-  const pagada = aNumero(cuota.valor_pagado_sancion)
-  if (capitalCuotaCompleto(cuota)) {
-    return Math.max(0, Math.round(multaGuardada(cuota) - pagada))
-  }
-  let total = cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones.value, fecha, diasGracia.value, cuotas.value)
-  // Respaldo: vencida y con multa guardada, pero el cálculo a la fecha no dio nada (fechas de
-  // mora incompletas en la fila). Se usa la guardada, que es la que muestra la vista de Cuotas.
-  // Se mira a la fecha del pago, no a hoy: con una fecha anterior al vencimiento, la guardada
-  // volvía a colarse y la sanción no bajaba a cero.
-  if (!(total > 0) && enMoraPorFecha(cuota, fecha)) total = multaGuardada(cuota)
-  return Math.max(0, Math.round(total - pagada))
-}
-
-function multaGuardada(cuota) {
-  return aNumero(cuota.valor_multa) || (aNumero(cuota.valor_multa_base) + aNumero(cuota.valor_multa_intereses))
+  return cuotasStore.sancionPendienteAFecha(cuota, {
+    config: configSanciones.value,
+    fecha,
+    diasGracia: diasGracia.value,
+    periodicidad: periodicidadNatillera.value,
+    cuotasSocio: cuotas.value
+  })
 }
 
 /** Vencida a esa fecha: posterior a su vencimiento (o a la fecha límite más los días de gracia). */

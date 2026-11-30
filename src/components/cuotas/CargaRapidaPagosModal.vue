@@ -324,7 +324,7 @@ import { useNatiscroll } from '../../composables/useNatiscroll'
 import { useTapadoInferior } from '../../composables/useTapadoInferior'
 import { registrarPagoCompletoDeCuota } from '../../composables/usePagoCuotaCompleto'
 import { repartirPagoPrioritario } from '../../utils/repartirPagoPrioritario'
-import { useCuotasStore, capitalCuotaCompleto, cuotaPagadaDentroDePlazo } from '../../stores/cuotas'
+import { useCuotasStore, capitalCuotaCompleto } from '../../stores/cuotas'
 import { formatMoney } from '../../utils/formatMoney'
 
 const props = defineProps({
@@ -365,6 +365,7 @@ const resultado = ref(null)
 // Datos que no están en el store de cuotas y se cargan al abrir
 const configSanciones = ref(null)
 const diasGracia = ref(3)
+const periodicidadNatillera = ref('mensual')
 const sociosActividad = ref([]) // pendientes, con `actividad` y `valor_pendiente`
 const cuotasPrestamo = ref([]) // vencidas sin pagar, con `socio_natillera_id` y `valor_pendiente`
 
@@ -504,9 +505,17 @@ function primerDiaMora(cuota) {
  * sin los intereses por días que se acumularon hasta hoy.
  */
 function multaDe(cuota) {
-  if (!hayMultas.value || cuota.no_calcular_multa) return 0
-  const total = cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones.value, primerDiaMora(cuota), diasGracia.value)
-  return Math.max(0, Math.round(total - (parseFloat(cuota.valor_pagado_sancion) || 0)))
+  return sancionHasta(cuota, primerDiaMora(cuota))
+}
+
+/** El mismo cálculo de la lista de Cuotas; aquí solo se elige hasta qué fecha se mide. */
+function sancionHasta(cuota, fecha) {
+  return cuotasStore.sancionPendienteAFecha(cuota, {
+    config: configSanciones.value,
+    fecha,
+    diasGracia: diasGracia.value,
+    periodicidad: periodicidadNatillera.value
+  })
 }
 
 // ---------------------------------------------------------------- Actividades
@@ -793,15 +802,10 @@ function repartirPagos(p) {
   )).sort((a, b) => String(a.fecha_limite).localeCompare(String(b.fecha_limite)))
   const filas = candidatas.map(cuota => {
     const elegida = seleccionadas.get(cuota.id)
-    const totalMulta = hayMultas.value && !cuota.no_calcular_multa && !cuotaPagadaDentroDePlazo(cuota)
-      ? (capitalCuotaCompleto(cuota)
-          ? (Number(cuota.valor_multa) || (Number(cuota.valor_multa_base) || 0) + (Number(cuota.valor_multa_intereses) || 0))
-          : cuotasStore.calcularSancionCuotaAFecha(cuota, configSanciones.value, hoyIso, diasGracia.value))
-      : 0
     return {
       cuota,
       fecha: elegida?.fecha || hoyIso,
-      multa: elegida ? elegida.multa : Math.max(0, Math.round(totalMulta - (Number(cuota.valor_pagado_sancion) || 0))),
+      multa: elegida ? elegida.multa : sancionHasta(cuota, hoyIso),
       cuotaPend: pendienteDe(cuota),
       actividades: [], prestamo: []
     }
@@ -892,13 +896,14 @@ async function cargarConceptos() {
   if (socioIds.length === 0) return
 
   const [natRes, saRes, prestRes] = await Promise.all([
-    supabase.from('natilleras').select('reglas_multas').eq('id', props.natilleraId).single(),
+    supabase.from('natilleras').select('reglas_multas, periodicidad').eq('id', props.natilleraId).single(),
     supabase.from('socios_actividad').select('*').in('socio_natillera_id', socioIds).in('estado', ['pendiente', 'parcial', 'mora']),
     supabase.from('prestamos').select('id, socio_natillera_id').in('socio_natillera_id', socioIds).eq('estado', 'activo')
   ])
 
   configSanciones.value = natRes.data?.reglas_multas?.sanciones || null
   diasGracia.value = natRes.data?.reglas_multas?.dias_gracia ?? 3
+  periodicidadNatillera.value = natRes.data?.periodicidad || 'mensual'
 
   // Actividades: con saldo y ya cobrables (su mes de pago no es futuro), como en el pago normal.
   const pendientes = (saRes.data || [])
