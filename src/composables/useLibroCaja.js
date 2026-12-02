@@ -214,7 +214,9 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
 
   // Cuotas y sanciones. Un pago mixto se parte en dos apuntes, prorrateando por el desglose.
   const fechasHistorial = fechasDePagoPorCuota(historialCompleto)
-  const cuotasConPago = (nat.cuotas || []).filter(c => c.estado === 'pagada' || (parseFloat(c.valor_pagado) || 0) > 0)
+  const cuotasConPago = (nat.cuotas || []).filter(c =>
+    c.estado === 'pagada' || (parseFloat(c.valor_pagado) || 0) > 0 || (parseFloat(c.valor_ahorro_adicional) || 0) > 0
+  )
   cuotasConPago.forEach(c => {
     // Orden de preferencia: la fecha del pago, la del historial, y como último recurso
     // `updated_at`, que NO es una fecha de pago sino la última vez que se tocó la fila.
@@ -226,6 +228,8 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
     const esParcial = c.estado === 'parcial' || (vPagado > 0 && vPagado < vCuota)
     const montoCuota = esParcial ? vPagado : vCuota
     const vSancion = parseFloat(c.valor_pagado_sancion) || parseFloat(c.valor_multa) || 0
+    // Lo pagado por encima de la cuota: entró a la caja y es ahorro del socio, como la cuota
+    const vAdicional = parseFloat(c.valor_ahorro_adicional) || 0
     const vEfectivo = parseFloat(c.valor_pagado_efectivo) || 0
     const vTransferencia = parseFloat(c.valor_pagado_transferencia) || 0
     const totalDesglose = vEfectivo + vTransferencia
@@ -242,6 +246,11 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
       if (monto <= 0) return
       items.push({ tipo: 'sancion', concepto: 'Sanción', socio, forma_pago: forma, monto, ...periodo })
     }
+    // Tipo 'cuota' a propósito: suma al ahorro en los totales y filtros sin categoría nueva
+    const agregarAdicional = (forma, monto) => {
+      if (monto <= 0) return
+      items.push({ tipo: 'cuota', concepto: 'Ahorro adicional', socio, forma_pago: forma, monto, esParcial: false, ...periodo })
+    }
 
     if (tieneDesglose && totalDesglose > 0) {
       const ratioCuota = montoCuota / totalDesglose
@@ -250,10 +259,14 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
       agregarCuota('transferencia', Math.round(vTransferencia * ratioCuota))
       agregarSancion('efectivo', Math.round(vEfectivo * ratioSancion))
       agregarSancion('transferencia', Math.round(vTransferencia * ratioSancion))
+      const ratioAdicional = vAdicional / totalDesglose
+      agregarAdicional('efectivo', Math.round(vEfectivo * ratioAdicional))
+      agregarAdicional('transferencia', Math.round(vTransferencia * ratioAdicional))
       return
     }
     agregarCuota(fp, montoCuota)
     agregarSancion(fp, vSancion)
+    agregarAdicional(fp, vAdicional)
   })
 
   // Cuotas de préstamo pagadas o abonadas. El período sale de la fecha de pago.

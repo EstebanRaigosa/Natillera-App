@@ -631,7 +631,7 @@ async function cargarPagos({ conservarSeleccion = false } = {}) {
     const [{ data: cuotas, error }, resSocio] = await Promise.all([
       supabase
         .from('cuotas')
-        .select('id, mes, anio, quincena, valor_cuota, valor_pagado, valor_pagado_sancion, valor_pagado_actividades, valor_pagado_efectivo, valor_pagado_transferencia, impuesto_4x1000, fecha_pago, tipo_pago')
+        .select('id, mes, anio, quincena, valor_cuota, valor_pagado, valor_pagado_sancion, valor_pagado_actividades, valor_ahorro_adicional, valor_pagado_efectivo, valor_pagado_transferencia, impuesto_4x1000, fecha_pago, tipo_pago')
         .eq('socio_natillera_id', props.socioNatilleraId),
       supabase.from('socios_natillera').select('periodicidad').eq('id', props.socioNatilleraId).maybeSingle()
     ])
@@ -645,7 +645,7 @@ async function cargarPagos({ conservarSeleccion = false } = {}) {
       const [resHist, resPlan] = await Promise.all([
         supabase
           .from('historial_pagos_cuota')
-          .select('id, cuota_id, fecha_pago, forma_pago, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades, detalle_cuotas_prestamo')
+          .select('id, cuota_id, fecha_pago, forma_pago, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, valor_ahorro_adicional, impuesto_4x1000, detalle_actividades, detalle_cuotas_prestamo')
           .in('cuota_id', ids)
           .order('fecha_pago', { ascending: true }),
         supabase
@@ -663,7 +663,7 @@ async function cargarPagos({ conservarSeleccion = false } = {}) {
     if (esReciboDePago.value && props.historialIds.length > 0) {
       const { data, error: errTx } = await supabase
         .from('historial_pagos_cuota')
-        .select('id, cuota_id, fecha_pago, forma_pago, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades, detalle_cuotas_prestamo')
+        .select('id, cuota_id, fecha_pago, forma_pago, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, valor_ahorro_adicional, impuesto_4x1000, detalle_actividades, detalle_cuotas_prestamo')
         .in('id', props.historialIds)
       if (errTx) throw errTx
       transaccion = data || []
@@ -830,6 +830,7 @@ function nombreForma(forma) {
 /** Cuota armada solo con las filas de una transacción: lo que se pagó en ese momento. */
 function periodoDeTransaccion(c, filas, lineas, agregar, plan) {
   agregar('Cuota', 'cuota', filas.reduce((t, h) => t + aNumero(h.valor_cuota), 0))
+  agregar('Ahorro adicional', 'ahorro_adicional', filas.reduce((t, h) => t + aNumero(h.valor_ahorro_adicional), 0))
   agregar('Sanción', 'sancion', filas.reduce((t, h) => t + aNumero(h.valor_sancion), 0))
   for (const h of filas) {
     const acts = Array.isArray(h.detalle_actividades) ? h.detalle_actividades : []
@@ -890,6 +891,8 @@ const periodosCuotas = computed(() => {
       const fuera = porFueraPorCuota.value[c.id]
 
       agregar('Cuota', 'cuota', c.valor_pagado)
+      // Lo pagado por encima de la cuota: va en su columna, no en valor_pagado
+      agregar('Ahorro adicional', 'ahorro_adicional', c.valor_ahorro_adicional)
       agregar('Sanción', 'sancion', c.valor_pagado_sancion)
 
       // Actividades: con nombre si el historial las detalla completas; si no, en una línea.
@@ -921,7 +924,7 @@ const periodosCuotas = computed(() => {
       // El 4×1000 se cobra ENCIMA de lo pagado: la columna de la cuota lleva el acumulado.
       agregar('4×1000 (GMF)', 'gmf', c.impuesto_4x1000)
 
-      const pagoEnCuota = aNumero(c.valor_pagado) > 0 || aNumero(c.valor_pagado_sancion) > 0 || aNumero(c.valor_pagado_actividades) > 0
+      const pagoEnCuota = aNumero(c.valor_pagado) > 0 || aNumero(c.valor_pagado_sancion) > 0 || aNumero(c.valor_pagado_actividades) > 0 || aNumero(c.valor_ahorro_adicional) > 0
       const fechas = historial.length > 0 ? historial.map(h => h.fecha_pago) : (pagoEnCuota && c.fecha_pago ? [c.fecha_pago] : [])
       const formas = new Set()
       historial.forEach(h => formas.add(nombreForma(h.forma_pago)))
@@ -1065,7 +1068,7 @@ function iniciarAbonosElegidos() {
 }
 
 function montoAbono(h) {
-  return Math.round(aNumero(h.valor_cuota) + aNumero(h.valor_sancion) + aNumero(h.valor_actividades) + aNumero(h.valor_cuotas_prestamo) + aNumero(h.impuesto_4x1000))
+  return Math.round(aNumero(h.valor_cuota) + aNumero(h.valor_ahorro_adicional) + aNumero(h.valor_sancion) + aNumero(h.valor_actividades) + aNumero(h.valor_cuotas_prestamo) + aNumero(h.impuesto_4x1000))
 }
 
 /** Cuotas elegidas que tienen más de un abono, con sus abonos para escoger. */
@@ -1194,8 +1197,8 @@ const conteoElegidos = computed(() => {
 })
 
 // Color por concepto: punto de cada renglón, etiqueta de la tarjeta y resumen.
-const COLORES_TIPO = { cuota: '#1B5E37', sancion: '#be123c', actividades: '#1d4ed8', prestamos: '#7c3aed', gmf: '#64748b' }
-const ETIQUETAS_TIPO = { cuota: 'Cuota', sancion: 'Sanción', actividades: 'Actividades', prestamos: 'Préstamo', gmf: '4×1000' }
+const COLORES_TIPO = { cuota: '#1B5E37', ahorro_adicional: '#0f766e', sancion: '#be123c', actividades: '#1d4ed8', prestamos: '#7c3aed', gmf: '#64748b' }
+const ETIQUETAS_TIPO = { cuota: 'Cuota', ahorro_adicional: 'Ahorro adicional', sancion: 'Sanción', actividades: 'Actividades', prestamos: 'Préstamo', gmf: '4×1000' }
 
 // Etiquetas de lo que trae cada cuota (sin el 4×1000, que no es algo que se pague aparte)
 function tiposDe(p) {
@@ -1203,7 +1206,7 @@ function tiposDe(p) {
   return Object.keys(ETIQUETAS_TIPO).filter(t => t !== 'gmf' && tipos.has(t))
 }
 
-const NOMBRES_TIPO = { cuota: 'Cuotas', sancion: 'Sanciones', actividades: 'Actividades', prestamos: 'Cuotas de préstamo', gmf: '4×1000 (GMF)' }
+const NOMBRES_TIPO = { cuota: 'Cuotas', ahorro_adicional: 'Ahorro adicional', sancion: 'Sanciones', actividades: 'Actividades', prestamos: 'Cuotas de préstamo', gmf: '4×1000 (GMF)' }
 
 const totalesPorConcepto = computed(() => {
   const totales = {}

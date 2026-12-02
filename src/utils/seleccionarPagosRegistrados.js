@@ -6,7 +6,7 @@ export function seleccionarPagosRegistrados(pagos, cuotasElegidas, abonosElegido
     if (!cuotasElegidas.has(cuota.id)) continue
     if (historial.length === 0) {
       const total = Number(cuota.valor_pagado || 0) + Number(cuota.valor_pagado_sancion || 0)
-        + Number(cuota.valor_pagado_actividades || 0)
+        + Number(cuota.valor_pagado_actividades || 0) + Number(cuota.valor_ahorro_adicional || 0)
       if (total > 0) resultado.push({ cuotaId: cuota.id, directo: true })
       continue
     }

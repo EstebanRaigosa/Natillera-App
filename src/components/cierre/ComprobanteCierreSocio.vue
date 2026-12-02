@@ -143,13 +143,17 @@ const utilidades = computed(() => parseFloat(props.dato?.neto?.utilidadesTotal ?
  * «22 cuotas de $75.000» solo si esa cuenta da el ahorro: si la cuota cambió de valor a
  * mitad de año, o la administración salió del ahorro, la multiplicación no cuadraría con
  * la cifra de al lado y el socio la haría. En ese caso se dice solo cuántas pagó.
+ * El ahorro adicional (lo pagado por encima de las cuotas) se nombra aparte, y la
+ * multiplicación se compara con el ahorro sin él.
  */
 const detalleCuotas = computed(() => {
   const n = props.dato?.cantidadCuotasPagadas || 0
   const valor = parseFloat(props.dato?.montoAhorradoMensual) || 0
+  const adicional = parseFloat(props.dato?.ahorroAdicional) || 0
   const cuotas = `${n} ${n === 1 ? 'cuota' : 'cuotas'}`
-  if (n > 0 && valor > 0 && Math.abs(n * valor - ahorro.value) < 1) return `${cuotas} de $${formatMoney(valor)}`
-  return `${cuotas} pagadas`
+  const extra = adicional > 0 ? ` + $${formatMoney(adicional)} de ahorro adicional` : ''
+  if (n > 0 && valor > 0 && Math.abs(n * valor - (ahorro.value - adicional)) < 1) return `${cuotas} de $${formatMoney(valor)}${extra}`
+  return `${cuotas} pagadas${extra}`
 })
 
 const descuentosVisibles = computed(() => {

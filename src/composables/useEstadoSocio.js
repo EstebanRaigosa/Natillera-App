@@ -144,6 +144,9 @@ export function construirEstadoSocio({ socio, natillera, cuotas = [], sancionesM
   const sancionesDesglose = []
 
   cuotas.forEach(cuota => {
+    // El ahorro adicional (pagado por encima de la cuota) es ahorro del socio, esté como
+    // esté la cuota; no toca la deuda ni el estado.
+    totalAhorrado += parseFloat(cuota.valor_ahorro_adicional || 0)
     const estadoReal = calcularEstadoRealCuota(cuota, diasGracia)
     const valorCuota = parseFloat(cuota.valor_cuota || 0)
     const valorPagado = parseFloat(cuota.valor_pagado || 0)

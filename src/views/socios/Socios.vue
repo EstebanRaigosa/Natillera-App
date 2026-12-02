@@ -3473,7 +3473,8 @@ const resumenSocio = computed(() => {
   const pendientes = cuotasSocio.value.filter(c => c.estado === 'pendiente' || c.estado === 'parcial')
   const enMora = cuotasSocio.value.filter(c => c.estado === 'mora')
 
-  const totalAportado = cuotasSocio.value.reduce((sum, c) => sum + (c.valor_pagado || 0), 0)
+  // Con el ahorro adicional, que va aparte de valor_pagado
+  const totalAportado = cuotasSocio.value.reduce((sum, c) => sum + (c.valor_pagado || 0) + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
   const totalPendiente = cuotasSocio.value
     .filter(c => c.estado === 'pendiente' || c.estado === 'parcial' || c.estado === 'mora')
     .reduce((sum, c) => sum + (c.valor_cuota - (c.valor_pagado || 0)), 0)
@@ -4151,11 +4152,13 @@ async function cargarTotalesDesactivar(socioNatilleraId) {
       { data: cuotas },
       { data: sociosActividad }
     ] = await Promise.all([
-      supabase.from('cuotas').select('estado, valor_pagado, valor_multa').eq('socio_natillera_id', socioNatilleraId),
+      supabase.from('cuotas').select('estado, valor_pagado, valor_multa, valor_ahorro_adicional').eq('socio_natillera_id', socioNatilleraId),
       supabase.from('socios_actividad').select('valor_pagado').eq('socio_natillera_id', socioNatilleraId)
     ])
     const pagadas = (cuotas || []).filter(c => c.estado === 'pagada')
+    // El ahorro adicional cuenta en cualquier cuota, pagada o no: es plata del socio
     const totalAhorrado = pagadas.reduce((sum, c) => sum + (parseFloat(c.valor_pagado || 0) - parseFloat(c.valor_multa || 0)), 0)
+      + (cuotas || []).reduce((sum, c) => sum + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
     const totalSancionesPagadas = pagadas.reduce((sum, c) => sum + parseFloat(c.valor_multa || 0), 0)
     const totalActividades = (sociosActividad || []).reduce((sum, sa) => sum + parseFloat(sa.valor_pagado || 0), 0)
     const valorRecaudado = totalAhorrado

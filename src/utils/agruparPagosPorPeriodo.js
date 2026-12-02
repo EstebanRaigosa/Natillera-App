@@ -4,7 +4,8 @@
  * suma de los mismos renglones.
  */
 
-const ORDEN = ['cuota', 'sancion', 'actividades', 'prestamos', 'mora', 'gmf']
+// Un concepto que falte aquí se ordenaría antes de la cuota (indexOf da -1)
+const ORDEN = ['cuota', 'ahorro_adicional', 'sancion', 'actividades', 'prestamos', 'mora', 'gmf']
 
 // La mora de préstamo comparte tipo (y color) con el préstamo, pero es otro concepto: sumada
 // con él, el socio creería que todo fue a pagar sus cuotas.

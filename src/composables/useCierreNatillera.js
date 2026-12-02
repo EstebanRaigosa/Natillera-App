@@ -134,7 +134,7 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
     const [cuotasRes, utilidadesRes, prestamosRes, movimientosUtilRes, natilleraRes, actividadesRes] = await Promise.all([
       supabase
         .from('cuotas')
-        .select('socio_natillera_id, estado, valor_cuota, valor_pagado, valor_multa, fecha_pago')
+        .select('socio_natillera_id, estado, valor_cuota, valor_pagado, valor_multa, fecha_pago, valor_ahorro_adicional')
         .in('socio_natillera_id', ids),
       supabase
         .from('utilidades_clasificadas')
@@ -179,9 +179,13 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
     const fechaCorteObj = fechaCorte ? new Date(fechaCorte) : null
 
     const ahorroPorSocio = {}
+    // La parte del ahorro que el socio puso por encima de sus cuotas (ya incluida en
+    // ahorroPorSocio). Aparte porque la natillera decide si pesa en el reparto proporcional.
+    const adicionalPorSocio = {}
     const cuotasPorSocio = {}
     sociosNatillera.forEach(sn => {
       ahorroPorSocio[sn.id] = 0
+      adicionalPorSocio[sn.id] = 0
       cuotasPorSocio[sn.id] = { pagadas: [], deuda: [] }
     })
 
@@ -206,6 +210,12 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         const fechaPago = new Date(c.fecha_pago)
         if (fechaPago > fechaCorteObj) return
       }
+      // El ahorro adicional se le devuelve siempre, esté la cuota pagada o no
+      const adicional = parseFloat(c.valor_ahorro_adicional) || 0
+      if (adicional > 0) {
+        ahorroPorSocio[snId] += adicional
+        adicionalPorSocio[snId] += adicional
+      }
       if (pagada) {
         cuotasPorSocio[snId].pagadas.push(c)
         ahorroPorSocio[snId] += valorCuota
@@ -217,10 +227,14 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
     })
 
     const totalAhorro = Object.values(ahorroPorSocio).reduce((s, v) => s + v, 0)
+    // Sin la clave (natilleras de antes) cuenta: es ahorro como cualquier otro.
+    const adicionalEnReparto = configCierre.ahorro_adicional_en_reparto !== false
     const sociosConAhorroParaDist = sociosNatillera.map(sn => ({
       id: sn.id,
-      ahorro: ahorroPorSocio[sn.id] || 0
+      ahorro: (ahorroPorSocio[sn.id] || 0) - (adicionalEnReparto ? 0 : (adicionalPorSocio[sn.id] || 0))
     }))
+    // El peso de cada socio en el reparto proporcional sale de la misma base que su parte
+    const totalAhorroReparto = sociosConAhorroParaDist.reduce((s, sn) => s + sn.ahorro, 0)
     const participantesCierre = sociosNatillera.length
 
     /*
@@ -333,7 +347,7 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       const monto = montosPorTipo[tipo]
       if (!monto) return
       const modo = getModoDistribucion(configCierre, tipo)
-      const dist = distribuirMonto(monto, sociosConAhorroParaDist, modo, totalAhorro)
+      const dist = distribuirMonto(monto, sociosConAhorroParaDist, modo, totalAhorroReparto)
       Object.keys(dist).forEach(snId => {
         utilidadesPorConceptoPorSocio[snId][tipo] = dist[snId]
       })
@@ -413,6 +427,8 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         socioNatillera: sn,
         socio: sn.socio,
         ahorro,
+        // Incluido en `ahorro`; el comprobante lo nombra para que «x cuotas de x» cuadre
+        ahorroAdicional: round2(adicionalPorSocio[sn.id] || 0),
         utilidadesPorConcepto,
         utilidadesTotal,
         aporteAdministracion,

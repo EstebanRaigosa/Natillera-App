@@ -82,6 +82,9 @@
                 {{ dato.cantidadCuotasPagadas ?? 0 }} {{ (dato.cantidadCuotasPagadas || 0) === 1 ? 'cuota' : 'cuotas' }}
                 de ${{ formatMoney(dato.montoAhorradoMensual) }} · {{ periodicidad === 'quincenal' ? 'Quincenal' : 'Mensual' }}
               </span>
+              <span v-if="(dato.ahorroAdicional || 0) > 0" class="block text-xs text-texto-suave">
+                Incluye ${{ formatMoney(dato.ahorroAdicional) }} de ahorro adicional
+              </span>
             </dt>
             <dd class="flex-shrink-0 font-display text-sm font-bold tabular-nums text-texto-fuerte">${{ formatMoney(dato.neto?.ahorro ?? dato.ahorro) }}</dd>
           </div>

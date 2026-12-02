@@ -35,6 +35,15 @@ test('socio quincenal: cada quincena en su tarjeta, con sus conceptos unidos', (
   }
 })
 
+test('el ahorro adicional va después de la cuota y se suma entre quincenas', () => {
+  const [tarjeta] = agrupar([
+    periodo(11, 1, [linea('Cuota', 'cuota', 50000), linea('Ahorro adicional', 'ahorro_adicional', 10000), linea('Sanción', 'sancion', 4000)]),
+    periodo(11, 2, [linea('Ahorro adicional', 'ahorro_adicional', 5000), linea('Cuota', 'cuota', 50000)])
+  ])
+  assert.deepEqual(tarjeta.lineas.map(l => [l.tipo, l.valor]), [['cuota', 100000], ['ahorro_adicional', 15000], ['sancion', 4000]])
+  assert.equal(tarjeta.total, 119000)
+})
+
 test('socio mensual: una tarjeta por mes', () => {
   const tarjetas = agrupar([
     periodo(10, null, [linea('Cuota', 'cuota', 100000)]),

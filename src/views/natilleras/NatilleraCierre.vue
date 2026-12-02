@@ -1124,7 +1124,7 @@ function htmlComprobanteSocio(dato) {
           </tr>
           <tr>
             <td style="border: 1px solid #d1d5db; padding: 6px 10px; font-weight: 600; color: #374151;">Total Ahorro</td>
-            <td style="border: 1px solid #d1d5db; padding: 6px 10px; text-align: right; color: #111827;" colspan="3">$${formatMoney(dato.neto?.ahorro ?? dato.ahorro)}</td>
+            <td style="border: 1px solid #d1d5db; padding: 6px 10px; text-align: right; color: #111827;" colspan="3">$${formatMoney(dato.neto?.ahorro ?? dato.ahorro)}${(dato.ahorroAdicional || 0) > 0 ? ` <span style="font-size: 11px; color: #6b7280; font-weight: normal;">(incluye $${formatMoney(dato.ahorroAdicional)} de ahorro adicional)</span>` : ''}</td>
           </tr>
           <tr>
             <td style="border: 1px solid #d1d5db; padding: 6px 10px; font-weight: 600; color: #374151;">Descuentos</td>

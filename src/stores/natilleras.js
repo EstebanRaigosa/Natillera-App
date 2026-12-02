@@ -942,13 +942,16 @@ export const useNatillerasStore = defineStore('natilleras', () => {
     // Calcular totalAportado: solo el valor de las cuotas normales, sin incluir sanciones
     // Las sanciones ya se cuentan en utilidadesRecogidas
     // Usar valor_cuota en lugar de valor_pagado porque valor_cuota es el valor base sin sanción
+    // Lo pagado por encima de la cuota (ahorro adicional) también es aporte del socio, y va
+    // aparte de valor_pagado: sin sumarlo, ese dinero no aparecería en el fondo.
+    const adicionalDe = c => parseFloat(c.valor_ahorro_adicional) || 0
     const totalAportado = cuotas
       .filter(c => c.estado === 'pagada')
       .reduce((sum, c) => {
         // valor_cuota es el valor de la cuota sin sanción
         const valorCuota = c.valor_cuota || 0
         return sum + valorCuota
-      }, 0)
+      }, 0) + cuotas.reduce((sum, c) => sum + adicionalDe(c), 0)
 
     // Calcular recaudado por tipo de pago (null/vacío se considera efectivo, como en Cuotas.vue)
     const tipoEfectivo = (t) => String(t ?? 'efectivo').toLowerCase().trim() === 'efectivo'
@@ -960,14 +963,14 @@ export const useNatillerasStore = defineStore('natilleras', () => {
       .reduce((sum, c) => {
         const valorCuota = c.valor_cuota || 0
         return sum + valorCuota
-      }, 0)
+      }, 0) + cuotas.filter(c => tipoEfectivo(c.tipo_pago)).reduce((sum, c) => sum + adicionalDe(c), 0)
 
     let totalRecaudadoTransferencia = cuotas
       .filter(c => c.estado === 'pagada' && tipoTransferencia(c.tipo_pago))
       .reduce((sum, c) => {
         const valorCuota = c.valor_cuota || 0
         return sum + valorCuota
-      }, 0)
+      }, 0) + cuotas.filter(c => tipoTransferencia(c.tipo_pago)).reduce((sum, c) => sum + adicionalDe(c), 0)
 
     // Recaudado completo: valor_pagado total (incluye cuota + sanciones + actividades) - para la vista "Recaudado Completo"
     let recaudadoCompletoEfectivoBruto = cuotas
@@ -975,7 +978,7 @@ export const useNatillerasStore = defineStore('natilleras', () => {
       .reduce((sum, c) => {
         // valor_pagado incluye: valor_cuota + valor_multa + valor_pagado_actividades
         const valorPagado = c.valor_pagado || 0
-        return sum + valorPagado
+        return sum + valorPagado + adicionalDe(c)
       }, 0)
 
     let recaudadoCompletoTransferenciaBruto = cuotas
@@ -983,7 +986,7 @@ export const useNatillerasStore = defineStore('natilleras', () => {
       .reduce((sum, c) => {
         // valor_pagado incluye: valor_cuota + valor_multa + valor_pagado_actividades
         const valorPagado = c.valor_pagado || 0
-        return sum + valorPagado
+        return sum + valorPagado + adicionalDe(c)
       }, 0)
 
     // Calcular totalPendiente: incluir valor de cuota pendiente + sanciones pendientes
@@ -1276,11 +1279,11 @@ export const useNatillerasStore = defineStore('natilleras', () => {
     const totalRecaudadoNeto = Math.max(0, totalAportado + pagosPrestamosEfectivo + pagosPrestamosTransferencia - totalDesembolsadoPrestamos - totalPremiosRifas)
     // Total recaudo incluyendo pagos parciales (suma valor_pagado de todas las cuotas con pago, no solo pagadas)
     const totalRecaudadoEfectivoInclParciales = cuotas
-      .filter(c => (c.valor_pagado || 0) > 0 && tipoEfectivo(c.tipo_pago))
-      .reduce((sum, c) => sum + (c.valor_pagado || 0), 0)
+      .filter(c => tipoEfectivo(c.tipo_pago))
+      .reduce((sum, c) => sum + (c.valor_pagado || 0) + adicionalDe(c), 0)
     const totalRecaudadoTransferenciaInclParciales = cuotas
-      .filter(c => (c.valor_pagado || 0) > 0 && tipoTransferencia(c.tipo_pago))
-      .reduce((sum, c) => sum + (c.valor_pagado || 0), 0)
+      .filter(c => tipoTransferencia(c.tipo_pago))
+      .reduce((sum, c) => sum + (c.valor_pagado || 0) + adicionalDe(c), 0)
     const totalRecaudadoCuotasInclParciales = totalRecaudadoEfectivoInclParciales + totalRecaudadoTransferenciaInclParciales
     const totalRecaudadoNetoInclParciales = Math.max(0, totalRecaudadoCuotasInclParciales + pagosPrestamosEfectivo + pagosPrestamosTransferencia - totalDesembolsadoPrestamos - totalPremiosRifas)
     // Fondo disponible: recaudado neto + utilidades + movimientos de fondo (premios rifa, depósitos, retiros)
@@ -1661,7 +1664,7 @@ export const useNatillerasStore = defineStore('natilleras', () => {
     socios.forEach(s => { snToNat[s.id] = s.natillera_id })
 
     const [cuotasRes, prestamosRes] = await Promise.all([
-      socioIds.length ? supabase.from('cuotas').select('socio_natillera_id, estado, valor_cuota, tipo_pago, valor_pagado, valor_multa, valor_pagado_sancion').in('socio_natillera_id', socioIds) : Promise.resolve({ data: [] }),
+      socioIds.length ? supabase.from('cuotas').select('socio_natillera_id, estado, valor_cuota, tipo_pago, valor_pagado, valor_multa, valor_pagado_sancion, valor_ahorro_adicional').in('socio_natillera_id', socioIds) : Promise.resolve({ data: [] }),
       socioIds.length ? supabase.from('prestamos').select('id, monto, medio_entrega, interes_anticipado, interes_total, socio_natillera_id, plan_pagos_prestamo(prestamo_id, valor_pagado, valor_cuota, forma_pago, pagada)').in('socio_natillera_id', socioIds).in('estado', ['pagado', 'activo']) : Promise.resolve({ data: [] })
     ])
 
@@ -1731,7 +1734,9 @@ export const useNatillerasStore = defineStore('natilleras', () => {
     ids.forEach(natId => {
       const cuotasNat = cuotasPorNat[natId]
       const cuotasPagadas = cuotasNat.filter(c => c.estado === 'pagada')
+      // Más el ahorro adicional, que va aparte de valor_pagado
       const totalAportado = cuotasPagadas.reduce((sum, c) => sum + (parseFloat(c.valor_cuota) || 0), 0)
+        + cuotasNat.reduce((sum, c) => sum + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
       const prestamosNat = prestamosPorNat[natId]
       const totalDesembolsadoPrestamos = prestamosNat.reduce((sum, p) => sum + montoAfectaFondo(p), 0)
       let pagosPrestamosEfectivo = 0
@@ -1761,8 +1766,7 @@ export const useNatillerasStore = defineStore('natilleras', () => {
       }
       const totalRecaudadoNeto = Math.max(0, totalAportado + pagosPrestamosEfectivo + pagosPrestamosTransferencia - totalDesembolsadoPrestamos - totalPremiosRifas)
       const totalRecaudadoCuotasInclParciales = cuotasNat
-        .filter(c => (parseFloat(c.valor_pagado) || 0) > 0)
-        .reduce((sum, c) => sum + (parseFloat(c.valor_pagado) || 0), 0)
+        .reduce((sum, c) => sum + (parseFloat(c.valor_pagado) || 0) + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
       const totalRecaudadoNetoInclParciales = Math.max(0, totalRecaudadoCuotasInclParciales + pagosPrestamosEfectivo + pagosPrestamosTransferencia - totalDesembolsadoPrestamos - totalPremiosRifas)
       const fondoTotal = totalRecaudadoNeto + utilidadesRecogidas + movimientosEfectivoNeto + movimientosTransferenciaNeto
       const totalCuotaPlan = cuotasNat.reduce((sum, c) => sum + (parseFloat(c.valor_cuota) || 0), 0)

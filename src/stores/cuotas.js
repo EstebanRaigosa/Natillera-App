@@ -1721,6 +1721,9 @@ export const useCuotasStore = defineStore('cuotas', () => {
       const valorCuota = cuotaActual.valor_cuota || 0
       const valorPagadoAnterior = cuotaActual.valor_pagado || 0
       const valorActividadesPendientes = parseFloat(valorActividades) || 0
+      // Lo que el socio paga de más y decide ahorrar. Va aparte de `valorPagado`, que es lo que
+      // se reparte entre sanción, actividades, préstamos y cuota: no completa la cuota ni paga mora.
+      const ahorroAdicional = Math.max(0, Math.round(Number(options.ahorroAdicional) || 0))
       
       // IMPORTANTE: Orden de pago según requerimientos (alineado con Cuotas.vue):
       // 1. Sanción 2. Actividades 3. Cuotas de préstamos (options.valorCuotasPrestamos) 4. Cuota natillera
@@ -1883,7 +1886,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
        *    préstamo), se registra la de este pago: el comprobante necesita una.
        */
       const abonaCapital = nuevoValorPagado > (parseFloat(valorPagadoAnterior) || 0)
-      const entraDinero = abonaCapital
+      const entraDinero = abonaCapital || ahorroAdicional > 0
         || (valorSancionPagada || 0) > 0 || (valorActividadesPagado || 0) > 0 || (valorCuotasPrestamosPagado || 0) > 0
       const fechaPagoActualizada = abonaCapital
         ? fechaPagoIso
@@ -1921,12 +1924,16 @@ export const useCuotasStore = defineStore('cuotas', () => {
         const vEfAnterior = parseFloat(cuotaActual.valor_pagado_efectivo) || 0
         const vTrAnterior = parseFloat(cuotaActual.valor_pagado_transferencia) || 0
         if (tipoPago === 'efectivo') {
-          updateData.valor_pagado_efectivo = vEfAnterior + (nuevoValorPagado - valorPagadoAnterior)
+          updateData.valor_pagado_efectivo = vEfAnterior + (nuevoValorPagado - valorPagadoAnterior) + ahorroAdicional
           updateData.valor_pagado_transferencia = vTrAnterior
         } else {
           updateData.valor_pagado_efectivo = vEfAnterior
-          updateData.valor_pagado_transferencia = vTrAnterior + (nuevoValorPagado - valorPagadoAnterior)
+          updateData.valor_pagado_transferencia = vTrAnterior + (nuevoValorPagado - valorPagadoAnterior) + ahorroAdicional
         }
+      }
+      // Solo se escribe si hay: un pago sin excedente deja la fila igual que antes
+      if (ahorroAdicional > 0) {
+        updateData.valor_ahorro_adicional = (parseFloat(cuotaActual.valor_ahorro_adicional) || 0) + ahorroAdicional
       }
       
       // Actualizar valor_multa (y desglose base/intereses) en la BD
@@ -2082,7 +2089,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
           registrarAuditoriaEnSegundoPlano(auditoria.registrarPago(cuotaIdStr, descripcion, data, natilleraIdStr, {
             socio_nombre: nombreSocio, socio_natillera_id: cuotaActual.socio_natillera_id,
             valor_pagado_anterior: cuotaActual.valor_pagado || 0, valor_pagado_nuevo: nuevoValorPagado,
-            valor_pagado_agregado: valorPagado, valor_cuota: cuotaActual.valor_cuota,
+            valor_pagado_agregado: valorPagado, ahorro_adicional: ahorroAdicional, valor_cuota: cuotaActual.valor_cuota,
             valor_multa: sancionAPagar, valor_multa_anterior: cuotaActual.valor_multa || 0,
             total_a_pagar: totalAPagar, estado_anterior: cuotaActual.estado, estado_nuevo: nuevaEstado,
             codigo_comprobante: codigoComprobante, codigo_comprobante_anterior: codigoAnterior
@@ -2110,6 +2117,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
             valorCuotaHist = valorPagadoNum
             valorActividadesHist = 0
           }
+          valorTotalHist += ahorroAdicional
           const valorPagadoCuotaTotal = parseFloat(data?.valor_pagado) || 0
           const impuesto4x1000Hist = Math.max(0, Math.round(Number(options.impuesto4x1000) || 0))
           const insertHistorial = {
@@ -2120,6 +2128,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
             valor_pagado_cuota_total: valorPagadoCuotaTotal
           }
           if (impuesto4x1000Hist > 0) insertHistorial.impuesto_4x1000 = impuesto4x1000Hist
+          if (ahorroAdicional > 0) insertHistorial.valor_ahorro_adicional = ahorroAdicional
           if (Array.isArray(options.detalleActividades) && options.detalleActividades.length > 0) insertHistorial.detalle_actividades = options.detalleActividades
           if (options.totalAPagar > 0) insertHistorial.total_a_pagar = options.totalAPagar
           if (Array.isArray(options.detalleCuotasPrestamos) && options.detalleCuotasPrestamos.length > 0) insertHistorial.detalle_cuotas_prestamo = options.detalleCuotasPrestamos
@@ -2191,6 +2200,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
         valorActividadesPagado,
         valorCuotasPrestamosPagado,
         valorCuotaPagado,
+        valorAhorroAdicional: ahorroAdicional,
         insertedHistorialComprobanteId,
         historialPagoIdPromise,
         _bgPromise
@@ -4416,20 +4426,25 @@ export const useCuotasStore = defineStore('cuotas', () => {
       const nuevaSancionPagada = Math.max(0, (Number(cuotaActual.valor_pagado_sancion) || 0) - vSancion)
       const nuevoPagadoActividades = Math.max(0, (Number(cuotaActual.valor_pagado_actividades) || 0) - vActividades)
       const nuevoGmf = Math.max(0, (Number(cuotaActual.impuesto_4x1000) || 0) - vGmf)
+      // El ahorro adicional de este pago también se devuelve
+      const vAdicional = Math.max(0, Number(h.valor_ahorro_adicional) || 0)
+      const nuevoAdicional = Math.max(0, (Number(cuotaActual.valor_ahorro_adicional) || 0) - vAdicional)
+      const sinPagoRestante = nuevoValorPagado === 0 && nuevoAdicional === 0
 
-      // El desglose efectivo/transferencia de la cuota solo acumula la parte de cuota.
+      // El desglose efectivo/transferencia de la cuota acumula la parte de cuota y el ahorro adicional.
+      const vQuitar = vCuota + vAdicional
       const efActual = Number(cuotaActual.valor_pagado_efectivo) || 0
       const trActual = Number(cuotaActual.valor_pagado_transferencia) || 0
       let nuevoEf = efActual
       let nuevoTr = trActual
-      if (nuevoValorPagado === 0) { nuevoEf = 0; nuevoTr = 0 }
-      else if (formaPago === 'efectivo') nuevoEf = Math.max(0, efActual - vCuota)
-      else if (formaPago === 'transferencia') nuevoTr = Math.max(0, trActual - vCuota)
+      if (sinPagoRestante) { nuevoEf = 0; nuevoTr = 0 }
+      else if (formaPago === 'efectivo') nuevoEf = Math.max(0, efActual - vQuitar)
+      else if (formaPago === 'transferencia') nuevoTr = Math.max(0, trActual - vQuitar)
       else {
         const total = efActual + trActual
-        const quitarEf = total > 0 ? Math.round(vCuota * (efActual / total)) : vCuota
+        const quitarEf = total > 0 ? Math.round(vQuitar * (efActual / total)) : vQuitar
         nuevoEf = Math.max(0, efActual - quitarEf)
-        nuevoTr = Math.max(0, trActual - (vCuota - quitarEf))
+        nuevoTr = Math.max(0, trActual - (vQuitar - quitarEf))
       }
 
       // La sanción revertida vuelve a ser deuda pendiente.
@@ -4454,9 +4469,10 @@ export const useCuotasStore = defineStore('cuotas', () => {
         valor_multa: nuevaMulta,
         estado: calcularEstadoRealCuotaStore({ ...cuotaActual, valor_pagado: nuevoValorPagado }, undefined),
       }
+      if (vAdicional > 0) updateData.valor_ahorro_adicional = nuevoAdicional
 
       // Sin pago restante, la cuota vuelve a estar limpia: sin fecha ni comprobante.
-      if (nuevoValorPagado <= 0) {
+      if (sinPagoRestante) {
         updateData.fecha_pago = null
         updateData.fecha_causacion = null
         updateData.codigo_comprobante = null
@@ -4917,6 +4933,7 @@ export const useCuotasStore = defineStore('cuotas', () => {
 
       const updateData = {
         valor_pagado: 0,
+        valor_ahorro_adicional: 0,
         valor_pagado_sancion: 0,
         valor_pagado_actividades: 0,
         valor_pagado_efectivo: 0,

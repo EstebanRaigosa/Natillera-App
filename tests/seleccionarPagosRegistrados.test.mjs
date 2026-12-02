@@ -57,3 +57,8 @@ test('captura errores inesperados y permite reintentar solo los pagos pendientes
   const reintento = await eliminarPagosSeleccionados(restantes, async () => ({ success: true }))
   assert.deepEqual(reintento.eliminados, [2, 3])
 })
+
+test('una cuota sin historial con solo ahorro adicional también se puede eliminar', () => {
+  const soloAdicional = [{ cuota: { id: 'abril', valor_ahorro_adicional: '20000.00' }, historial: [], transaccion: null }]
+  assert.deepEqual(seleccionarPagosRegistrados(soloAdicional, new Set(['abril']), new Map()), [{ cuotaId: 'abril', directo: true }])
+})

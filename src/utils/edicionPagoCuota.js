@@ -8,12 +8,17 @@
 
 const aEntero = v => Math.max(0, Math.round(Number(v) || 0))
 
-/** Lo pagado con esta cuota además del ahorro. Préstamos no tiene columna: sale del historial. */
+/**
+ * Lo pagado con esta cuota además del ahorro de la cuota. Préstamos no tiene columna: sale
+ * del historial. El ahorro adicional (lo pagado por encima de la cuota) tampoco se cambia
+ * aquí: si no estuviera en el total, al guardar sin tocar nada se iría al ahorro de la cuota.
+ */
 export function otrosConceptosDeCuota(cuota, historial = []) {
   const sancion = aEntero(cuota?.valor_pagado_sancion)
   const actividades = aEntero(cuota?.valor_pagado_actividades)
   const prestamos = historial.reduce((s, h) => s + aEntero(h.valor_cuotas_prestamo), 0)
-  return { sancion, actividades, prestamos, total: sancion + actividades + prestamos }
+  const ahorroAdicional = aEntero(cuota?.valor_ahorro_adicional)
+  return { sancion, actividades, prestamos, ahorroAdicional, total: sancion + actividades + prestamos + ahorroAdicional }
 }
 
 /**

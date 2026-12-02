@@ -2278,7 +2278,9 @@ function buildDetalleItems(nat, prestamosData, sociosActividadData, movimientosD
     if (p?.id) prestamoIdASocioNatilleraId[p.id] = p.socio_natillera_id
   })
   // Incluir cuotas pagadas y con pago parcial (valor_pagado > 0)
-  const cuotasConPago = (nat.cuotas || []).filter(c => c.estado === 'pagada' || (parseFloat(c.valor_pagado) || 0) > 0)
+  const cuotasConPago = (nat.cuotas || []).filter(c =>
+    c.estado === 'pagada' || (parseFloat(c.valor_pagado) || 0) > 0 || (parseFloat(c.valor_ahorro_adicional) || 0) > 0
+  )
   const tipoPago = (t) => (String(t || 'efectivo').toLowerCase().trim() === 'transferencia' ? 'transferencia' : 'efectivo')
 
   // Cuotas y sanciones (entradas) - soporte pago mixto con desglose
@@ -2290,6 +2292,8 @@ function buildDetalleItems(nat, prestamosData, sociosActividadData, movimientosD
     const esParcial = c.estado === 'parcial' || (vPagado > 0 && vPagado < vCuota)
     const montoCuota = esParcial ? vPagado : vCuota
     const vSancion = parseFloat(c.valor_pagado_sancion) || parseFloat(c.valor_multa) || 0
+    // Lo pagado por encima de la cuota: entró a la caja y es ahorro del socio, como la cuota
+    const vAdicional = parseFloat(c.valor_ahorro_adicional) || 0
     const vEfectivo = parseFloat(c.valor_pagado_efectivo) || 0
     const vTransferencia = parseFloat(c.valor_pagado_transferencia) || 0
     const totalDesglose = vEfectivo + vTransferencia
@@ -2317,6 +2321,12 @@ function buildDetalleItems(nat, prestamosData, sociosActividadData, movimientosD
       const socioEsMensual = (periodicidadPorSocioId[c.socio_natillera_id] || 'mensual') === 'mensual'
       items.push({ tipo: 'sancion', concepto: 'Sanción', socio, forma_pago: forma, monto, mes: c.mes, anio: c.anio, quincena: c.quincena != null ? c.quincena : undefined, socioEsMensual, fecha_movimiento: fechaMovimiento })
     }
+    // Tipo 'cuota' a propósito: suma al ahorro en los totales sin categoría nueva
+    const pushAdicional = (forma, monto) => {
+      if (monto <= 0) return
+      const socioEsMensual = (periodicidadPorSocioId[c.socio_natillera_id] || 'mensual') === 'mensual'
+      items.push({ tipo: 'cuota', concepto: 'Ahorro adicional', socio, forma_pago: forma, monto, mes: c.mes, anio: c.anio, quincena: c.quincena != null ? c.quincena : undefined, socioEsMensual, esParcial: false, fecha_movimiento: fechaMovimiento })
+    }
     if (tieneDesglose && totalDesglose > 0) {
       const ratioCuota = montoCuota / totalDesglose
       const ratioSancion = vSancion / totalDesglose
@@ -2324,9 +2334,13 @@ function buildDetalleItems(nat, prestamosData, sociosActividadData, movimientosD
       pushCuota('transferencia', Math.round(vTransferencia * ratioCuota))
       pushSancion('efectivo', Math.round(vEfectivo * ratioSancion))
       pushSancion('transferencia', Math.round(vTransferencia * ratioSancion))
+      const ratioAdicional = vAdicional / totalDesglose
+      pushAdicional('efectivo', Math.round(vEfectivo * ratioAdicional))
+      pushAdicional('transferencia', Math.round(vTransferencia * ratioAdicional))
     } else {
       if (montoCuota > 0) pushCuota(fp, montoCuota)
       if (vSancion > 0) pushSancion(fp, vSancion)
+      pushAdicional(fp, vAdicional)
     }
   })
 

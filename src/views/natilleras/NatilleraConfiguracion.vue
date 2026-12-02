@@ -1261,7 +1261,7 @@
                   va en línea bajo la cabecera y no en un tooltip flotante: `.cfg-seccion`
                   tiene `overflow: hidden` y lo recortaría.
                 -->
-                <div class="cfg-seccion mb-6" :class="{ 'is-cerrado': !estaAbierto('adicionales') }">
+                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('adicionales') }">
                   <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('adicionales')">
                     <span class="cfg-card__icono"><ArrowTrendingUpIcon class="w-5 h-5" /></span>
                     <div class="min-w-0 flex-1">
@@ -1295,6 +1295,29 @@
                     v-model="configCierre.utilidades_adicionales"
                     :opciones="MODOS_ADICIONALES"
                     aria-label="Reparto de las utilidades adicionales"
+                  />
+                </div>
+
+                <!--
+                  Ahorro adicional: lo que un socio paga por encima de su cuota y decide
+                  ahorrar. Siempre se le devuelve; aquí solo se elige si además le da más
+                  parte en los repartos proporcionales.
+                -->
+                <div class="cfg-seccion mb-6" :class="{ 'is-cerrado': !estaAbierto('ahorroAdicional') }">
+                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('ahorroAdicional')">
+                    <span class="cfg-card__icono"><BanknotesIcon class="w-5 h-5" /></span>
+                    <div class="min-w-0">
+                      <p class="cfg-card__overline">Reparto</p>
+                      <h3 class="cfg-card__titulo">Ahorro adicional</h3>
+                      <p class="cfg-card__sub">Lo que un socio paga por encima de su cuota y deja ahorrado.</p>
+                      <p class="cfg-card__resumen">{{ resumenApartados.ahorroAdicional }}</p>
+                    </div>
+                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('ahorroAdicional')" aria-label="Mostrar u ocultar ahorro adicional" @click.stop="alternarApartado('ahorroAdicional')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
+                  </header>
+                  <SwitchSegmentado
+                    v-model="configCierre.ahorro_adicional"
+                    :opciones="MODOS_AHORRO_ADICIONAL"
+                    aria-label="Si el ahorro adicional cuenta para el reparto proporcional"
                   />
                 </div>
               </div>
@@ -1973,6 +1996,11 @@ const MODOS_SANCIONES = [
   { value: 'equitativa', label: 'Equitativa', ayuda: 'Las multas se reparten a partes iguales entre todos los socios' },
   { value: 'proporcional', label: 'Proporcional', ayuda: 'Las multas se reparten según lo ahorrado por cada socio' }
 ]
+// En el switch como texto (solo acepta texto o número); se guarda como booleano.
+const MODOS_AHORRO_ADICIONAL = [
+  { value: 'cuenta', label: 'Cuenta para el reparto', ayuda: 'Se le devuelve y suma a su ahorro en los repartos proporcionales' },
+  { value: 'devuelve', label: 'Solo se devuelve', ayuda: 'Se le devuelve en el cierre, pero no le da más utilidades' }
+]
 const MODOS_ADICIONALES = [
   { value: 'equitativa', label: 'Equitativa', ayuda: 'Las utilidades adicionales se reparten a partes iguales entre todos los socios' },
   { value: 'proporcional', label: 'Proporcional', ayuda: 'Las utilidades adicionales se reparten según lo ahorrado por cada socio' }
@@ -2103,7 +2131,8 @@ const resumenApartados = computed(() => {
     actividades: cie.modoActividades === 'individual' ? 'Una por una' : `${etiquetaReparto(cie.actividades?.general)} · todas igual`,
     repartoPrestamos: etiquetaReparto(cie.prestamos),
     repartoSanciones: etiquetaReparto(cie.sanciones),
-    adicionales: etiquetaReparto(cie.utilidades_adicionales)
+    adicionales: etiquetaReparto(cie.utilidades_adicionales),
+    ahorroAdicional: cie.ahorro_adicional === 'devuelve' ? 'Solo se devuelve' : 'Cuenta para el reparto'
   }
 })
 
@@ -2285,6 +2314,7 @@ const configCierre = ref({
   prestamos: 'equitativa', // 'equitativa' o 'proporcional'
   sanciones: 'equitativa', // 'equitativa' o 'proporcional'
   utilidades_adicionales: 'equitativa', // Ingresos a 'utilidades' desde el Cuadre de Caja
+  ahorro_adicional: 'cuenta', // 'cuenta' o 'devuelve' (config_cierre.ahorro_adicional_en_reparto)
   administracion: { porcentaje: 0, base: 'total' }
 })
 
@@ -2569,6 +2599,7 @@ async function guardarConfigBasica() {
       prestamos: configCierre.value.prestamos,
       sanciones: configCierre.value.sanciones,
       utilidades_adicionales: configCierre.value.utilidades_adicionales,
+      ahorro_adicional_en_reparto: configCierre.value.ahorro_adicional !== 'devuelve',
       administracion: {
         porcentaje: Math.max(0, Math.min(100, Number(configCierre.value.administracion?.porcentaje) || 0)),
         base: configCierre.value.administracion?.base === 'utilidades' ? 'utilidades' : 'total'
@@ -2969,6 +3000,8 @@ function actualizarValoresDesdeNatillera() {
       prestamos: configCierreActual.prestamos || 'equitativa',
       sanciones: configCierreActual.sanciones || 'equitativa',
       utilidades_adicionales: configCierreActual.utilidades_adicionales || 'equitativa',
+      // Sin la clave (natilleras de antes) cuenta, igual que en el cálculo del cierre
+      ahorro_adicional: configCierreActual.ahorro_adicional_en_reparto === false ? 'devuelve' : 'cuenta',
       administracion: {
         porcentaje: Number(configCierreActual.administracion?.porcentaje) || 0,
         base: configCierreActual.administracion?.base === 'utilidades' ? 'utilidades' : 'total'

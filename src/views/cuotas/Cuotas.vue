@@ -4397,22 +4397,32 @@
                   ref="inputValorPagoRef"
                   :value="formatearValorPago(valorMostrarModalRegistroPago())"
                   @input="handleValorPagoInput($event)"
-                  @blur="handleValorPagoBlur"
+                  @blur="alSalirDelValorPago"
                   @focus="seleccionarValorPago"
-                  @keydown.enter.prevent="mostrarConfirmacionPago"
+                  @keydown.enter.prevent="mostrarConfirmacionPago()"
                   type="text"
                   inputmode="decimal"
                   class="w-full pl-12 pr-4 py-3.5 text-lg font-semibold text-texto bg-superficie-tarjeta border-2 border-borde rounded-xl focus:border-natillera-500 focus:ring-2 focus:ring-natillera-200 oscuro:focus:ring-natillera-500/30 transition-all outline-none"
-                  :placeholder="(
-                    (getTotalActividadesSeleccionadas() > 0 || getTotalCuotasPrestamosSeleccionadas() > 0)
-                      ? (formPago.tipo_pago === 'transferencia' ? `Máx: ${formatMoney(Math.max(0, getTotalObligacionNetaPagoActual()))}` : 'Ingresa el valor total')
-                      : (formPago.tipo_pago === 'transferencia'
-                        ? `Máx: ${formatMoney(Math.max(0, getTotalObligacionNetaPagoActual()))}`
-                        : `Máx: ${formatMoney(Math.max(0, getTotalAPagar(cuotaSeleccionada)))}`)
-                  )"
+                  :placeholder="`Debe: $${formatMoney(obligacionPago)}`"
                   required
                 />
               </div>
+            </div>
+
+            <!-- Pagó más de lo que debe: la cuota es el mínimo. Qué hacer con lo que sobra se pregunta al salir del campo. -->
+            <div v-if="excedentePagoModal > 0" class="-mt-2 flex items-center gap-1.5 text-xs font-semibold text-natillera-700 oscuro:text-natillera-300">
+              <SparklesIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span class="min-w-0 flex-1">
+                Sobran ${{ formatMoney(excedentePagoModal) }}<template v-if="destinoExcedente"> · {{ destinoExcedente === 'ahorro' ? 'van al ahorro' : `se abonan a ${resumenAbonoExcedente}` }}</template>
+              </span>
+              <button
+                v-if="destinoExcedente"
+                type="button"
+                class="-my-3 inline-flex min-h-[44px] shrink-0 items-center px-2 underline underline-offset-2 touch-manipulation"
+                @click="preguntarExcedente('campo')"
+              >
+                Cambiar
+              </button>
             </div>
 
             <!-- 4×1000 opcional (solo transferencia): monto neto en el campo; el impuesto se suma si se marca -->
@@ -4757,7 +4767,7 @@
             data-guia="pago-confirmar"
             class="btn-modal-primary flex-1"
             :disabled="cuotasStore.loading || getValorPagoTotal() <= 0"
-            @click="mostrarConfirmacionPago"
+            @click="mostrarConfirmacionPago()"
           >
             {{ cuotasStore.loading ? 'Registrando...' : 'Registrar Pago' }}
           </button>
@@ -4953,6 +4963,107 @@
             Cerrar
           </button>
         </div>
+    </ModalWrapper>
+
+    <!--
+      Pago mayor a lo que se debe (skill natillerapp-modals). Pequeña a propósito: un título,
+      dos opciones y volver. Sin natiscroll: el cuerpo son dos botones y no desborda en
+      ninguna pantalla soportada. Elegir una opción ya es continuar: pasa a la confirmación.
+    -->
+    <ModalWrapper
+      :show="!!modalExcedente"
+      :z-index="65"
+      align="bottom"
+      :persistent="true"
+      :ios-soft-backdrop="true"
+      overlay-class="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-contain"
+      backdrop-class="absolute inset-0 bg-velo-modal backdrop-blur-[2px]"
+      card-class="relative w-full sm:max-w-sm max-h-[90dvh] sm:max-h-[90vh] flex flex-col min-h-0 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden border border-borde/60 bg-superficie-tarjeta"
+      card-max-width="24rem"
+      @close="requestCloseTopModal"
+    >
+      <!-- Cabecera móvil: fila — icono | títulos | X -->
+      <div class="flex-shrink-0 bg-[#1B5E37] text-white sm:hidden">
+        <div class="flex items-center gap-2 pl-3 pr-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 min-h-[4.2rem]">
+          <!-- tema-fijo: círculo blanco con icono verde sobre la cabecera de marca -->
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
+            <BanknotesIcon class="h-5 w-5 text-[#1B5E37]" />
+          </div>
+          <div class="min-w-0 flex-1 text-left">
+            <h3 class="font-display text-base font-bold leading-tight text-white">Sobran ${{ formatMoney(excedentePagoModal) }}</h3>
+            <p class="mt-0.5 text-[0.6875rem] leading-snug text-white/90">¿Qué hacemos con ellos?</p>
+          </div>
+          <button
+            type="button"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/15 active:bg-white/20 [-webkit-tap-highlight-color:transparent] touch-manipulation"
+            aria-label="Cerrar"
+            @click="requestCloseTopModal"
+          >
+            <XMarkIcon class="h-6 w-6" />
+          </button>
+        </div>
+      </div>
+      <!-- Cabecera desktop: tres columnas — reserva | icono+títulos centrados | X -->
+      <div class="hidden sm:block flex-shrink-0 bg-[#1B5E37] text-white">
+        <div class="flex items-start px-4 pb-5 pt-[max(1rem,env(safe-area-inset-top))]">
+          <div class="w-11 shrink-0" aria-hidden="true" />
+          <div class="flex min-w-0 flex-1 flex-col items-center text-center">
+            <!-- tema-fijo: círculo blanco con icono verde sobre la cabecera de marca -->
+            <div class="flex h-[3.2rem] w-[3.2rem] shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
+              <BanknotesIcon class="h-6 w-6 text-[#1B5E37]" />
+            </div>
+            <h3 class="mt-2.5 font-display text-lg font-bold leading-tight text-white">Sobran ${{ formatMoney(excedentePagoModal) }}</h3>
+            <p class="mt-1 px-1 text-xs leading-snug text-white/90">¿Qué hacemos con ellos?</p>
+          </div>
+          <button
+            type="button"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/15 active:bg-white/20 [-webkit-tap-highlight-color:transparent] touch-manipulation"
+            aria-label="Cerrar"
+            @click="requestCloseTopModal"
+          >
+            <XMarkIcon class="h-6 w-6" />
+          </button>
+        </div>
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-1 sm:px-5 bg-superficie-tarjeta [-webkit-overflow-scrolling:touch]">
+        <div class="grid gap-2.5">
+          <button
+            type="button"
+            :disabled="!excedenteCabeEnSiguientes"
+            class="flex min-h-[44px] w-full touch-manipulation items-center gap-3 rounded-xl border-2 border-borde bg-superficie-tarjeta p-3 text-left transition-colors hover:border-natillera-400 active:bg-natillera-50 oscuro:active:bg-natillera-500/10 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-borde"
+            @click="elegirDestinoExcedente('siguientes')"
+          >
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-natillera-50 oscuro:bg-natillera-500/15 text-natillera-700 oscuro:text-natillera-300">
+              <ArrowRightIcon class="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-bold text-texto">Abonar a la siguiente cuota</span>
+              <span class="mt-0.5 block truncate text-xs text-texto-suave">{{ resumenAbonoExcedente }}</span>
+            </span>
+            <ChevronRightIcon class="h-5 w-5 shrink-0 text-texto-suave" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            class="flex min-h-[44px] w-full touch-manipulation items-center gap-3 rounded-xl border-2 border-borde bg-superficie-tarjeta p-3 text-left transition-colors hover:border-natillera-400 active:bg-natillera-50 oscuro:active:bg-natillera-500/10"
+            @click="elegirDestinoExcedente('ahorro')"
+          >
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-natillera-50 oscuro:bg-natillera-500/15 text-natillera-700 oscuro:text-natillera-300">
+              <BanknotesIcon class="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-bold text-texto">Ahorrar</span>
+              <span class="mt-0.5 block text-xs text-texto-suave">Se le devuelve en el cierre</span>
+            </span>
+            <ChevronRightIcon class="h-5 w-5 shrink-0 text-texto-suave" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-shrink-0 bg-superficie-tarjeta px-4 pt-3 sm:px-5 pb-[calc(max(1.25rem,env(safe-area-inset-bottom))+var(--tapado-inferior,0px))]">
+        <button type="button" class="btn-modal-secondary w-full" @click="requestCloseTopModal">Cambiar el valor</button>
+      </div>
     </ModalWrapper>
 
     <!-- Modal Confirmación Antes de Registrar Pago (skill natillerapp-modals) -->
@@ -5201,6 +5312,44 @@
                   <span class="text-sm font-medium text-texto-medio">4×1000 (GMF)</span>
                 </div>
                 <span class="text-sm font-semibold text-sky-700 oscuro:text-sky-300 tabular-nums">${{ formatMoney(desglosePagoConfirmacion?.impuesto4x1000 || 0) }}</span>
+              </div>
+
+              <!-- Excedente: ahorro adicional, o un renglón por cada cuota siguiente que recibe abono -->
+              <div
+                v-if="desglosePagoConfirmacion?.destinoExcedente === 'ahorro'"
+                class="flex items-center justify-between rounded-lg border border-natillera-200 oscuro:border-natillera-500/30 bg-natillera-50/60 oscuro:bg-natillera-500/15 px-3 py-2.5"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-superficie-tarjeta">
+                    <BanknotesIcon class="h-4 w-4 text-natillera-700 oscuro:text-natillera-300" />
+                  </div>
+                  <span class="text-sm font-medium text-texto-medio">Ahorro adicional</span>
+                </div>
+                <span class="text-sm font-semibold text-natillera-700 oscuro:text-natillera-300 tabular-nums">${{ formatMoney(desglosePagoConfirmacion?.excedente || 0) }}</span>
+              </div>
+              <div
+                v-if="desglosePagoConfirmacion?.destinoExcedente === 'siguientes'"
+                class="rounded-lg border border-natillera-200 oscuro:border-natillera-500/30 bg-natillera-50/60 oscuro:bg-natillera-500/15 px-3 py-2.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-superficie-tarjeta">
+                      <ArrowRightIcon class="h-4 w-4 text-natillera-700 oscuro:text-natillera-300" />
+                    </div>
+                    <span class="text-sm font-medium text-texto-medio">Abono a siguientes cuotas</span>
+                  </div>
+                  <span class="text-sm font-semibold text-natillera-700 oscuro:text-natillera-300 tabular-nums">${{ formatMoney(desglosePagoConfirmacion?.excedente || 0) }}</span>
+                </div>
+                <div class="mt-1.5 space-y-1 pl-10">
+                  <div
+                    v-for="abono in desglosePagoConfirmacion.abonosExcedente"
+                    :key="abono.id"
+                    class="flex justify-between gap-2 text-xs text-texto-suave"
+                  >
+                    <span class="min-w-0">{{ abono.periodo }}</span>
+                    <span class="shrink-0 font-semibold tabular-nums">${{ formatMoney(abono.valor) }}</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -5461,6 +5610,26 @@
                     <p style="font-size: 13px; font-weight: 700; margin: 0; color: #1e40af;">${{ formatMoney(pagoRegistrado?.valorCuotasPrestamosPagado || 0) }}</p>
                   </div>
                 </template>
+                <!-- Ahorro adicional: lo que pagó de más y decidió ahorrar -->
+                <div v-if="(pagoRegistrado?.ahorroAdicional || 0) > 0" style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="font-size: 14px;">🐷</span>
+                    <p style="color: #065f46; font-size: 11px; margin: 0; font-weight: 600;">Ahorro adicional</p>
+                  </div>
+                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #047857;">${{ formatMoney(pagoRegistrado?.ahorroAdicional || 0) }}</p>
+                </div>
+                <!-- Lo que pagó de más y se abonó a sus cuotas siguientes, una por renglón -->
+                <div
+                  v-for="abono in (pagoRegistrado?.abonosSiguientes || [])"
+                  :key="abono.id"
+                  style="background: #f0fdf4; border: 1px dashed #86efac; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;"
+                >
+                  <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                    <span style="font-size: 14px; flex-shrink: 0;">➡️</span>
+                    <p style="color: #065f46; font-size: 11px; margin: 0; font-weight: 600;">Abono a {{ abono.periodo }}</p>
+                  </div>
+                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #047857; flex-shrink: 0;">${{ formatMoney(abono.valor) }}</p>
+                </div>
                 <!-- 4×1000 (GMF): total acumulado; con varios abonos también en Historial por fila -->
                 <div
                   v-if="impuesto4x1000Comprobante > 0"
@@ -6824,6 +6993,7 @@ import { useNotificationStore } from '../../stores/notifications'
 import { useEditarSocio, cargarSocioNatillera, formularioSocioVacio, formularioDesdeSocio } from '../../composables/useEditarSocio'
 import { numeroWhatsApp } from '../../utils/telefono'
 import { otrosConceptosDeCuota, repartirEdicionPago } from '../../utils/edicionPagoCuota'
+import { excedenteDePago, cuotasSiguientes, repartirEnCuotasSiguientes, repartirImpuesto } from '../../utils/excedentePago'
 import IconoWhatsApp from '../../components/iconos/IconoWhatsApp.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, inject } from 'vue'
 import { usePermisosNatillera } from '../../composables/usePermisosNatillera'
@@ -7009,6 +7179,7 @@ watch([modalEliminarPago, transaccionesEliminarPago, previewEliminarPago, cargan
 }, { flush: 'post' })
 const modalExportar = ref(false)
 const modalConfirmarPago = ref(false) // Modal de confirmación antes de registrar el pago
+const modalExcedente = ref(false) // Pago mayor a lo debido: qué hacer con lo que sobra
 const modalPendientesAnteriores = ref(false)
 const cuotaBloqueada = ref(null)
 const pendientesAnteriores = ref([])
@@ -7587,6 +7758,7 @@ const {
 } = useNatiscroll(modalPendientesAnteriores)
 useBodyScrollLock(preparandoModalPago)
 useBodyScrollLock(modalConfirmarPago)
+useBodyScrollLock(modalExcedente)
 useBodyScrollLock(modalConfirmacion)
 // Compartido con el resto de la app: lo que tapa la barra de Safari abajo (botón «Volver arriba»).
 const { tapado: tapadoInferior } = useTapadoInferior()
@@ -8314,6 +8486,15 @@ const { requestCloseTop: requestCloseTopModal, replaceTop: replaceTopModal, hasO
     hide: () => { modalPago.value = false },
     show: () => { modalPago.value = true },
     dismiss: cerrarModalPago
+  },
+  excedentePago: {
+    isOpen: computed(() => !!modalExcedente.value),
+    hide: () => { modalExcedente.value = false },
+    show: () => { modalExcedente.value = true },
+    dismiss: () => {
+      modalExcedente.value = false
+      if (!__modalStackSync.skip) __modalStackSync.afterDismiss?.()
+    }
   },
   confirmarPago: {
     isOpen: computed(() => !!modalConfirmarPago.value),
@@ -9316,6 +9497,144 @@ const sancionSegunFechaPago = computed(() => {
   })
 })
 
+/*
+ * Pago por encima de lo que se debe. La cuota es el mínimo: lo que sobra se abona a las
+ * cuotas siguientes del socio o entra a su ahorro adicional. Hay que elegir uno de los dos.
+ */
+const destinoExcedente = ref(null) // null | 'siguientes' | 'ahorro'
+
+/**
+ * Lo que se debe en este pago, sin 4×1000: el mismo total que reparte la confirmación (sanción
+ * a la fecha del pago + actividades + préstamos marcados + lo que falta de la cuota). No usa
+ * getTotalAPagar porque ese depende de que la modal de pago esté visible, y la pila de modales
+ * la oculta mientras se elige el destino o se confirma.
+ */
+const obligacionPago = computed(() => {
+  const cuota = cuotaSeleccionada.value
+  if (!cuota) return 0
+  return Math.max(0, sancionSegunFechaPago.value + getTotalActividadesSeleccionadas() +
+    getTotalCuotasPrestamosSeleccionadas() + (cuota.valor_cuota || 0) - (cuota.valor_pagado || 0))
+})
+
+const excedentePagoModal = computed(() =>
+  cuotaSeleccionada.value ? excedenteDePago(formPago.valor, obligacionPago.value) : 0
+)
+
+// Una línea para el botón: el periodo, o el primero «y N más» si alcanza para varias
+const resumenAbonoExcedente = computed(() => {
+  if (!excedenteCabeEnSiguientes.value) return 'No hay cuotas siguientes suficientes'
+  const abonos = repartoExcedente.value.abonos
+  const primero = obtenerPeriodoComprobante(abonos[0].cuota)
+  return abonos.length > 1 ? `${primero} y ${abonos.length - 1} más` : primero
+})
+
+// Desde dónde se abrió la pregunta: al salir del campo se vuelve al pago; al continuar, se sigue
+let origenExcedente = 'campo'
+
+function preguntarExcedente(origen) {
+  origenExcedente = origen
+  modalExcedente.value = true
+}
+
+function elegirDestinoExcedente(destino) {
+  if (destino === 'siguientes' && !excedenteCabeEnSiguientes.value) return
+  destinoExcedente.value = destino
+  if (origenExcedente === 'continuar') mostrarConfirmacionPago({ desdeExcedente: true })
+  else requestCloseTopModal()
+}
+
+// La elección es para este excedente: si cambia el valor (o la fecha, que cambia la sanción), se pregunta de nuevo
+watch(excedentePagoModal, (nuevo, anterior) => {
+  if (nuevo !== anterior) destinoExcedente.value = null
+})
+
+/*
+ * Al salir del campo con un valor mayor a lo debido. Con un momento de espera: si se salió
+ * tocando la X o «Continuar», ese toque llega después del blur, y la pregunta no debe
+ * taparlo (la X cierra el pago; «Continuar» ya abre la pregunta por su cuenta).
+ */
+function alSalirDelValorPago() {
+  setTimeout(() => {
+    if (!modalPago.value || modalExcedente.value || modalConfirmarPago.value) return
+    if (excedentePagoModal.value <= 0 || destinoExcedente.value) return
+    preguntarExcedente('campo')
+  }, 250)
+}
+
+/**
+ * Sanción de cualquier cuota medida a la fecha del pago, con el mismo cálculo que la cuota que
+ * se cobra. Se le pasa al store al abonar, para que cobre lo mismo que se mostró.
+ */
+function sancionAFechaDePago(cuota) {
+  if (!cuota || !sancionesActivas.value || cuota.no_calcular_multa) return 0
+  const configSanciones = natilleraConfigCache?.reglas_multas?.sanciones || null
+  if (!configSanciones?.activa) return 0
+  if (!formPago.fecha_pago) return getSancionCuota(cuota)
+  return cuotasStore.sancionPendienteAFecha(cuota, {
+    config: configSanciones,
+    fecha: formPago.fecha_pago,
+    diasGracia: diasGracia.value,
+    periodicidad: natilleraConfigCache?.periodicidad
+  })
+}
+
+// Las cuotas siguientes del socio con lo que les falta (ahorro + sanción), en orden
+const cuotasParaExcedente = computed(() => {
+  if (excedentePagoModal.value <= 0) return []
+  return cuotasSiguientes(cuotaSeleccionada.value, cuotasStore.cuotas).map(c => {
+    const sancion = Math.round(sancionAFechaDePago(c))
+    const ahorro = Math.max(0, (Number(c.valor_cuota) || 0) - (Number(c.valor_pagado) || 0))
+    return { ...c, sancion, pendiente: ahorro + sancion }
+  })
+})
+
+const repartoExcedente = computed(() => repartirEnCuotasSiguientes(excedentePagoModal.value, cuotasParaExcedente.value))
+const excedenteCabeEnSiguientes = computed(() => repartoExcedente.value.abonos.length > 0 && repartoExcedente.value.sobrante === 0)
+const totalPendienteSiguientes = computed(() => cuotasParaExcedente.value.reduce((s, c) => s + c.pendiente, 0))
+
+/**
+ * Cómo se registra un pago con excedente: qué va a cada parte y el 4×1000 de cada una. Lo usan
+ * la confirmación y el registro, para que se registre exactamente lo que se mostró.
+ * Sin excedente devuelve lo mismo que antes: una sola parte con el 4×1000 de lo aplicado.
+ */
+function planExcedentePago(valorAConceptos) {
+  const excedente = excedentePagoModal.value
+  const destino = excedente > 0 ? destinoExcedente.value : null
+  const abonos = destino === 'siguientes' ? repartoExcedente.value.abonos : []
+  const ahorroAdicional = destino === 'ahorro' ? excedente : 0
+  const partes = [valorAConceptos + ahorroAdicional, ...abonos.map(a => a.valor)]
+  // El 4×1000 solo se cobra si se marca: lo que pasa de lo debido ya no puede tomarse por impuesto
+  const aplicaGmf = (formPago.tipo_pago || 'efectivo') === 'transferencia' && formPago.aplicaImpuesto4x1000
+  const impuestos = aplicaGmf ? repartirImpuesto(partes, calcularImpuesto4x1000) : partes.map(() => 0)
+  const impuestoTotal = impuestos.reduce((s, v) => s + v, 0)
+  const neto = valorAConceptos + ahorroAdicional + abonos.reduce((s, a) => s + a.valor, 0)
+  return {
+    excedente,
+    destino,
+    ahorroAdicional,
+    abonos,
+    impuestoPrincipal: impuestos[0],
+    impuestosAbonos: impuestos.slice(1),
+    impuestoTotal,
+    consignado: neto + impuestoTotal
+  }
+}
+
+/** Antes de confirmar: con excedente hay que haber elegido, y el abono tiene que caber. */
+function excedenteListoParaRegistrar() {
+  const excedente = excedentePagoModal.value
+  if (excedente <= 0) return true
+  if (!destinoExcedente.value) {
+    notificationStore.warning(`Elige qué hacer con los $${formatMoney(excedente)} que pasan de lo que debe.`, 'Pago mayor a lo debido')
+    return false
+  }
+  if (destinoExcedente.value === 'siguientes' && !excedenteCabeEnSiguientes.value) {
+    notificationStore.warning(`Las cuotas siguientes no alcanzan para abonar $${formatMoney(excedente)}. Elige «Ahorrar más» o baja el valor.`, 'Pago mayor a lo debido')
+    return false
+  }
+  return true
+}
+
 /** ¿La fecha elegida cambia la sanción respecto de la que se ve hoy? */
 const sancionCambiaPorFecha = computed(() => {
   const cuota = cuotaSeleccionada.value
@@ -9329,6 +9648,7 @@ function cerrarModalPago() {
   formPago.tipo_pago = 'efectivo'
   formPago.aplicaImpuesto4x1000 = false
   formPago.fecha_pago = getCurrentDateISO()
+  destinoExcedente.value = null
   mostrandoAnimacionPago.value = false
   if (!__modalStackSync.skip) __modalStackSync.afterDismiss?.()
 }
@@ -9614,27 +9934,10 @@ function handleValorPagoInput(event) {
   } else {
     const numero = parseInt(valor, 10)
     if (!isNaN(numero) && numero >= 0) {
-      const totalActividades = getTotalActividadesSeleccionadas()
-      if (formPago.tipo_pago === 'transferencia') {
-        const O = getTotalObligacionNetaPagoActual()
-        // Transferencia: el campo es monto neto a obligaciones; el 4×1000 es opción aparte
-        formPago.valor = Math.min(numero, O)
-      } else if (totalActividades > 0) {
-        formPago.valor = numero
-      } else {
-        const maxValor = getTotalAPagar(cuotaSeleccionada.value)
-        formPago.valor = Math.min(numero, maxValor)
-      }
+      // Sin tope: la cuota es el mínimo. Lo que pase de lo debido se reparte según lo que se elija.
+      formPago.valor = numero
     }
   }
-}
-
-/** Al salir del campo: recalcular tope neto (transferencia). */
-function handleValorPagoBlur() {
-  if ((formPago.tipo_pago || 'efectivo') !== 'transferencia') return
-  const O = getTotalObligacionNetaPagoActual()
-  const v = Math.max(0, Math.floor(Number(formPago.valor) || 0))
-  formPago.valor = Math.min(v, O)
 }
 
 /** Monto neto que se aplica a sanción/actividades/préstamos/cuota (sin GMF). En transferencia, primero se satisface la obligación; el GMF es lo último. */
@@ -9650,14 +9953,8 @@ function getValorPagoTotal() {
 function alCambiarTipoPagoModal(tipo) {
   const prev = formPago.tipo_pago
   if (prev === tipo) return
-  if (tipo === 'efectivo' && prev === 'transferencia') {
-    formPago.aplicaImpuesto4x1000 = false
-  }
-  if (tipo === 'transferencia' && prev === 'efectivo') {
-    const O = getTotalObligacionNetaPagoActual()
-    formPago.valor = O <= 0 ? 0 : Math.min(formPago.valor || 0, O)
-    formPago.aplicaImpuesto4x1000 = false
-  }
+  // El valor se conserva: ya no hay tope, y lo que pase de lo debido es el excedente
+  formPago.aplicaImpuesto4x1000 = false
   formPago.tipo_pago = tipo
 }
 
@@ -12222,6 +12519,7 @@ async function abrirModalPago(cuota) {
   const baseCuota = getTotalAPagar(cuota)
   formPago.valor = Math.max(0, baseCuota)
   formPago.tipo_pago = 'efectivo'
+  destinoExcedente.value = null
   formPago.aplicaImpuesto4x1000 = false
   actividadesDesplegableAbierto.value = false
   actividadesSeleccionadas.value.clear()
@@ -13583,7 +13881,8 @@ function formatearFechaCorta(dateStr) {
 }
 
 // Función para mostrar el modal de confirmación antes de registrar el pago
-function mostrarConfirmacionPago() {
+// `desdeExcedente`: viene de la modal de excedente, que ya eligió qué hacer con lo que sobra
+function mostrarConfirmacionPago({ desdeExcedente = false } = {}) {
   if (!cuotaSeleccionada.value) return
 
   // Segunda comprobación del bloqueo por periodos anteriores. La primera está al
@@ -13597,6 +13896,13 @@ function mostrarConfirmacionPago() {
     nextTick(() => abrirModalPago(cuotaEnCurso))
     return
   }
+
+  // Sobra dinero y no se ha elegido qué hacer: se pregunta, y elegir sigue a la confirmación
+  if (!desdeExcedente && excedentePagoModal.value > 0 && !destinoExcedente.value) {
+    preguntarExcedente('continuar')
+    return
+  }
+  if (!excedenteListoParaRegistrar()) return
 
   const totalActividades = getTotalActividadesSeleccionadas()
   const totalCuotasPrestamos = getTotalCuotasPrestamosSeleccionadas()
@@ -13614,7 +13920,8 @@ function mostrarConfirmacionPago() {
     distTransferConfirm = distribuirTransferenciaPago(totalAdeudado)
     valorPagado = distTransferConfirm.valorAConceptos
   } else {
-    valorPagado = formPago.valor || 0
+    // A los conceptos va hasta lo que se debe; lo demás es el excedente
+    valorPagado = Math.min(formPago.valor || 0, totalAdeudado)
   }
 
   // Calcular el desglose según el orden de pago (solo monto neto a obligaciones; GMF va al final y no afecta parcial/completo)
@@ -13694,12 +14001,15 @@ function mostrarConfirmacionPago() {
     (getTotalAbonadoPrestamosCuotaSocioSync(cuotaSeleccionada.value) || getTotalCuotasPrestamosPagadasSocioSync(cuotaSeleccionada.value) || 0)
 
   const esTransferencia = (formPago.tipo_pago || 'efectivo') === 'transferencia'
-  const impuesto4x1000Confirm = esTransferencia && distTransferConfirm ? distTransferConfirm.impuestoGmf : 0
-  const valorConsignadoTransferencia = esTransferencia && distTransferConfirm ? distTransferConfirm.brutoConsignado : 0
+  const planConfirm = planExcedentePago(valorPagado)
+  // Se guarda para registrar exactamente lo que se confirma
+  planPagoConfirmado = { ...planConfirm, valorAConceptos: valorPagado }
+  const impuesto4x1000Confirm = esTransferencia ? planConfirm.impuestoTotal : 0
+  const valorConsignadoTransferencia = esTransferencia ? planConfirm.consignado : 0
 
   // Preparar el desglose para mostrar en el modal
   desglosePagoConfirmacion.value = {
-    total: esTransferencia && valorConsignadoTransferencia > 0 ? valorConsignadoTransferencia : valorPagado,
+    total: esTransferencia && valorConsignadoTransferencia > 0 ? valorConsignadoTransferencia : valorPagado + planConfirm.excedente,
     cuota: valorCuotaPagado,
     sancion: valorSancionPagada,
     actividades: valorActividadesPagado,
@@ -13715,12 +14025,20 @@ function mostrarConfirmacionPago() {
     esParcial,
     totalAdeudado,
     pendienteDespuesPago,
-    valorPagadoAnteriorTotal
+    valorPagadoAnteriorTotal,
+    excedente: planConfirm.destino ? planConfirm.excedente : 0,
+    destinoExcedente: planConfirm.destino,
+    abonosExcedente: planConfirm.abonos.map(a => ({ id: a.cuota.id, periodo: obtenerPeriodoComprobante(a.cuota), valor: a.valor }))
   }
 
-  // Mostrar el modal de confirmación
-  modalConfirmarPago.value = true
+  // Mostrar el modal de confirmación. Desde la de excedente la reemplaza en su sitio: así
+  // «atrás» en la confirmación vuelve al pago y no a la pregunta.
+  if (desdeExcedente) replaceTopModal('confirmarPago')
+  else modalConfirmarPago.value = true
 }
+
+// Plan del excedente tal como se confirmó (ver `planExcedentePago`)
+let planPagoConfirmado = null
 
 // Función para confirmar y ejecutar el registro del pago
 async function confirmarYRegistrarPago() {
@@ -13753,12 +14071,17 @@ async function handleRegistrarPago() {
   let impuesto4x1000Pago = 0
   let valorConsignadoTransferenciaPago = 0
   if (esPagoTransferencia) {
-    const dist = distribuirTransferenciaPago(totalAdeudadoPago)
-    valorPagado = dist.valorAConceptos
-    impuesto4x1000Pago = dist.impuestoGmf
-    valorConsignadoTransferenciaPago = dist.brutoConsignado
+    valorPagado = distribuirTransferenciaPago(totalAdeudadoPago).valorAConceptos
   } else {
-    valorPagado = formPago.valor || 0
+    valorPagado = Math.min(formPago.valor || 0, totalAdeudadoPago)
+  }
+  // Lo que pasa de lo debido y el 4×1000 de cada parte, tal como se confirmó. Si lo aplicado a
+  // los conceptos cambió desde la confirmación, se recalcula en vez de usar un plan viejo.
+  const planPago = planPagoConfirmado?.valorAConceptos === valorPagado ? planPagoConfirmado : planExcedentePago(valorPagado)
+  planPagoConfirmado = null
+  if (esPagoTransferencia) {
+    impuesto4x1000Pago = planPago.impuestoPrincipal
+    valorConsignadoTransferenciaPago = planPago.consignado
   }
 
   // IMPORTANTE: Orden de pago según requerimientos:
@@ -13859,6 +14182,7 @@ async function handleRegistrarPago() {
       valorEfectivo,
       valorTransferencia,
       impuesto4x1000: impuesto4x1000Pago,
+      ahorroAdicional: planPago.ahorroAdicional,
       fechaPago: formPago.fecha_pago,
       valorCuotasPrestamos: valorCuotasPrestamosPagado,
       detalleActividades,
@@ -13877,6 +14201,70 @@ async function handleRegistrarPago() {
     }
   )
   
+  // El excedente elegido como abono, una cuota tras otra y en orden: el abono a una cuota en
+  // mora paga primero su sanción, y la mora de la siguiente depende de cómo quedó la anterior.
+  const abonosSiguientesRegistrados = []
+  const historialAbonosSiguientes = [] // id de la fila de historial de cada abono (llega en segundo plano)
+  let abonoSiguienteFallido = null
+  if (result.success && planPago.abonos.length > 0) {
+    for (const [i, abono] of planPago.abonos.entries()) {
+      const impuestoAbono = planPago.impuestosAbonos[i] || 0
+      const r = await cuotasStore.registrarPago(abono.cuota.id, abono.valor, null, formPago.tipo_pago, 0, {
+        valorEfectivo: esPagoTransferencia ? 0 : abono.valor,
+        valorTransferencia: esPagoTransferencia ? abono.valor : 0,
+        impuesto4x1000: impuestoAbono,
+        fechaPago: formPago.fecha_pago,
+        totalAPagar: abono.cuota.pendiente,
+        // La misma sanción que se mostró en el aviso
+        sancionAFecha: abono.cuota.sancion,
+        _socioNombre: socioNombre,
+        _natilleraNombre: natilleraNombre.value || null,
+        _natilleraConfig: natilleraConfigCache || null,
+        _socioNatilleraId: abono.cuota.socio_natillera_id,
+        _natilleraId: id,
+        _periodicidadSocio: cuotaSeleccionada.value.socio_natillera?.periodicidad
+      })
+      if (!r.success) {
+        abonoSiguienteFallido = abono
+        break
+      }
+      abonosSiguientesRegistrados.push({ id: abono.cuota.id, periodo: obtenerPeriodoComprobante(abono.cuota), valor: abono.valor, impuesto: impuestoAbono })
+      historialAbonosSiguientes.push(r.historialPagoIdPromise)
+    }
+  }
+  /*
+   * Cada abono es un pago de su propia cuota; el pago principal guarda a cuáles fue y cuánto
+   * (migración 074). Sin esto, al reenviar el comprobante de esta cuota los abonos no
+   * aparecían. En segundo plano: el id de cada fila de historial llega después del registro.
+   */
+  if (abonosSiguientesRegistrados.length > 0 && result.historialPagoIdPromise) {
+    const abonosParaEnlazar = abonosSiguientesRegistrados.slice()
+    ;(async () => {
+      try {
+        const principalId = await result.historialPagoIdPromise
+        if (!principalId) return
+        const idsAbonos = await Promise.all(historialAbonosSiguientes.map(p => Promise.resolve(p).catch(() => null)))
+        const detalle = abonosParaEnlazar.map((a, i) => ({
+          cuota_id: a.id, historial_id: idsAbonos[i] || null, periodo: a.periodo, valor: a.valor, impuesto: a.impuesto
+        }))
+        const { error: errorEnlace } = await supabase
+          .from('historial_pagos_cuota').update({ detalle_abonos_siguientes: detalle }).eq('id', principalId)
+        if (errorEnlace) throw errorEnlace
+      } catch (e) {
+        console.error('No se pudo enlazar el abono a siguientes cuotas con el pago:', e?.message || e)
+        notificationStore.warning('El pago quedó registrado, pero al reenviar este comprobante no se verá el abono a las siguientes cuotas.', 'Comprobante')
+      }
+    })()
+  }
+  if (abonoSiguienteFallido) {
+    const sinAbonar = planPago.abonos.slice(abonosSiguientesRegistrados.length).reduce((suma, a) => suma + a.valor, 0)
+    notificationStore.error(
+      `El pago de esta cuota quedó registrado, pero no se pudieron abonar $${formatMoney(sinAbonar)} a ${obtenerPeriodoComprobante(abonoSiguienteFallido.cuota)} y siguientes. Regístralos desde esa cuota.`,
+      'Abono a siguientes cuotas',
+      12000
+    )
+  }
+
   // Snapshot de actividades pagadas antes de registrar (para comprobante)
   let actividadesPagadas = totalActividades > 0 
     ? actividadesPendientes.value
@@ -13940,7 +14328,7 @@ async function handleRegistrarPago() {
         .catch(() => null)
         .then(() => supabase
           .from('historial_pagos_cuota')
-          .select('fecha_pago, forma_pago, valor_total, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades')
+          .select('fecha_pago, forma_pago, valor_total, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades, valor_ahorro_adicional')
           .eq('cuota_id', cuotaSeleccionada.value.id)
           .order('fecha_pago', { ascending: true }))
     : null
@@ -13987,10 +14375,18 @@ async function handleRegistrarPago() {
       esPagoTransferencia && valorConsignadoTransferenciaPago > 0
         ? Math.max(0, Math.round(valorConsignadoTransferenciaPago - valorPagadoEstaTransaccion))
         : 0
-    const impuesto4x1000Final = esPagoTransferencia
-      ? Math.max(impuesto4x1000Pago || 0, Math.min(gmfDesdeBruto, topeGmfEstaTx))
-      : 0
+    // Con excedente el 4×1000 sale del plan: el consignado incluye lo que no fue a conceptos de
+    // esta cuota, y la resta de arriba lo tomaría por impuesto.
+    const impuesto4x1000Final = !esPagoTransferencia
+      ? 0
+      : planPago.excedente > 0
+        ? (impuesto4x1000Pago || 0)
+        : Math.max(impuesto4x1000Pago || 0, Math.min(gmfDesdeBruto, topeGmfEstaTx))
     const valorPagadoEstaTransaccionConGmf = valorPagadoEstaTransaccion + (esPagoTransferencia ? impuesto4x1000Final : 0)
+    // Lo que pagó de más: su ahorro adicional, o lo abonado a las cuotas siguientes con su 4×1000
+    const ahorroAdicionalPagado = result.valorAhorroAdicional || 0
+    const impuestoAbonosSiguientes = abonosSiguientesRegistrados.reduce((suma, a) => suma + a.impuesto, 0)
+    const totalAbonosSiguientes = abonosSiguientesRegistrados.reduce((suma, a) => suma + a.valor, 0) + impuestoAbonosSiguientes
     
     // Total pagado ACUMULADO (cuota actualizada + actividades pagadas antes, ya que están en socios_actividad)
     const actividadesPagadasAcumulado = (getActividadesInfoSocio(cuotaSeleccionada.value).pagadas || 0) + (valorActividadesPagadoFinal || 0)
@@ -14021,7 +14417,7 @@ async function handleRegistrarPago() {
     // IMPORTANTE: Si la cuota tiene no_calcular_multa marcado, no mostrar sanción en el comprobante
     // (tieneNoCalcularMulta ya está declarado arriba)
     const actividadesPagadasAntesComprobante = getActividadesInfoSocio(cuotaSeleccionada.value).pagadas || 0
-    const valorParaComprobante = seCompletoPago ? valorPagadoAcumulado : valorPagadoEstaTransaccionConGmf
+    const valorParaComprobante = (seCompletoPago ? valorPagadoAcumulado : valorPagadoEstaTransaccionConGmf) + ahorroAdicionalPagado + totalAbonosSiguientes
     const valorCuotaParaComprobante = seCompletoPago ? valorCuota : valorCuotaPagada
     const valorSancionParaComprobante = tieneNoCalcularMulta ? 0 : (seCompletoPago ? sancionTotal : valorSancionPagadaCalculada)
     // Al completar parcial: incluir actividades del 1er pago + las pagadas en este (para que aparezcan en conceptos)
@@ -14089,6 +14485,7 @@ async function handleRegistrarPago() {
             }
           }
           if ((row.valor_cuotas_prestamo || 0) > 0) conceptos.push({ nombre: 'Cuotas de préstamos', valor: row.valor_cuotas_prestamo })
+          if ((Number(row.valor_ahorro_adicional) || 0) > 0) conceptos.push({ nombre: 'Ahorro adicional', valor: Number(row.valor_ahorro_adicional) })
           const impH = leerImpuesto4x1000DesdeHistorial(row)
           if (impH > 0) conceptos.push({ nombre: '4×1000 (GMF)', valor: impH })
           const formaPago = (row.forma_pago || 'efectivo').toLowerCase()
@@ -14141,9 +14538,9 @@ async function handleRegistrarPago() {
       valorCuotaPagada: valorCuotaParaComprobante, // Para comprobante: total si completó, o de esta transacción
       tieneSancion: !tieneNoCalcularMulta && sancionTotal > 0, // Indica si hay sanción (verifica no_calcular_multa)
       tipoPago: formPago.tipo_pago || 'efectivo', // Tipo de pago (efectivo o transferencia)
-      valorEfectivo, // Total de esta transacción en efectivo
+      valorEfectivo: valorEfectivo + (esPagoTransferencia ? 0 : ahorroAdicionalPagado + totalAbonosSiguientes), // Total de esta transacción en efectivo
       valorTransferencia: esPagoTransferencia ? valorConsignadoTransferenciaPago : 0, // Bruto consignado (incluye GMF si lo pagó)
-      impuesto4x1000: impuesto4x1000Final,
+      impuesto4x1000: impuesto4x1000Final + impuestoAbonosSiguientes,
       valorConsignadoTransferencia: esPagoTransferencia ? valorConsignadoTransferenciaPago : null,
       // El comprobante lleva la FECHA DEL PAGO elegida en el formulario, no la del momento en que
       // se digita: es la fecha en que el socio entregó el dinero y la que se guarda en la cuota.
@@ -14182,7 +14579,9 @@ async function handleRegistrarPago() {
       cantidadCuotasPrestamos: cuotasPrestamosParaConceptos.length,
       cuotasPrestamosPagadas: cuotasPrestamosParaConceptos,
       // Historial de pagos cuando se completa un parcial (para sección en comprobante)
-      historialPagos
+      historialPagos,
+      ahorroAdicional: ahorroAdicionalPagado,
+      abonosSiguientes: abonosSiguientesRegistrados
     }
     
     // Cerrar modal de pago y mostrar comprobante INMEDIATAMENTE (UI optimista).
@@ -14199,6 +14598,7 @@ async function handleRegistrarPago() {
     formPago.valor = 0
     formPago.tipo_pago = 'efectivo'
     formPago.aplicaImpuesto4x1000 = false
+    destinoExcedente.value = null
     actividadesSeleccionadas.value.clear()
     
     // Fire-and-forget: persistir historial en comprobantes + recargar datos
@@ -15323,7 +15723,7 @@ async function reenviarComprobante(cuota) {
   // Lanzar historial en paralelo para reducir tiempo total (se espera más abajo)
   const historialPromise = supabase
     .from('historial_pagos_cuota')
-    .select('fecha_pago, forma_pago, valor_total, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades, total_a_pagar, detalle_cuotas_prestamo')
+    .select('fecha_pago, forma_pago, valor_total, valor_cuota, valor_sancion, valor_actividades, valor_cuotas_prestamo, impuesto_4x1000, detalle_actividades, total_a_pagar, detalle_cuotas_prestamo, valor_ahorro_adicional, detalle_abonos_siguientes')
     .eq('cuota_id', cuota.id)
     .order('fecha_pago', { ascending: true })
     .then(res => res)
@@ -15603,6 +16003,7 @@ async function reenviarComprobante(cuota) {
           }
         }
         if ((row.valor_cuotas_prestamo || 0) > 0) conceptos.push({ nombre: 'Cuotas de préstamos', valor: row.valor_cuotas_prestamo })
+        if ((Number(row.valor_ahorro_adicional) || 0) > 0) conceptos.push({ nombre: 'Ahorro adicional', valor: Number(row.valor_ahorro_adicional) })
         const impMostrar = gmfMostrarFilaReenvio(row)
         if (impMostrar > 0) conceptos.push({ nombre: '4×1000 (GMF)', valor: impMostrar })
         const formaPago = (row.forma_pago || 'efectivo').toLowerCase()
@@ -15733,11 +16134,21 @@ async function reenviarComprobante(cuota) {
     .map(r => r?.fecha_pago).filter(Boolean).sort().pop() || null
   const fechaComprobante = fechaPagoConfiable || ultimaFechaHistorial
 
+  const ahorroAdicionalReenvio = Number(cuota.valor_ahorro_adicional) || 0
+  // Lo que se abonó a cuotas siguientes desde los pagos de esta: el socio lo entregó junto
+  const abonosSiguientesReenvio = (historialRows || [])
+    .flatMap(fila => (Array.isArray(fila.detalle_abonos_siguientes) ? fila.detalle_abonos_siguientes : []))
+    .map(a => ({ id: a.cuota_id, periodo: a.periodo || 'Cuota siguiente', valor: Number(a.valor) || 0, impuesto: Number(a.impuesto) || 0 }))
+    .filter(a => a.valor > 0)
+  const impuestoAbonosReenvio = abonosSiguientesReenvio.reduce((suma, a) => suma + a.impuesto, 0)
+  const totalAbonosReenvio = abonosSiguientesReenvio.reduce((suma, a) => suma + a.valor, 0) + impuestoAbonosReenvio
   pagoRegistrado.value = {
     cuotaId: cuota.id, // ID de la cuota para auditoría
     socioNombre: cuota.socio_natillera?.socio?.nombre,
     socioTelefono: cuota.socio_natillera?.socio?.telefono,
-    valor: valorPagadoTotal + totalGmfHistorialReenvio, // Obligación + GMF consignado (histórico)
+    valor: valorPagadoTotal + ahorroAdicionalReenvio + totalAbonosReenvio + totalGmfHistorialReenvio, // Obligación + excedente + GMF consignado (histórico)
+    ahorroAdicional: ahorroAdicionalReenvio,
+    abonosSiguientes: abonosSiguientesReenvio,
     valorCuota,
     valorPagadoTotal,
     valorPendiente,
@@ -15752,7 +16163,7 @@ async function reenviarComprobante(cuota) {
     tipoPago: cuota.tipo_pago || 'efectivo', // Tipo de pago (efectivo o transferencia)
     valorEfectivo,
     valorTransferencia,
-    impuesto4x1000: totalGmfHistorialReenvio,
+    impuesto4x1000: totalGmfHistorialReenvio + impuestoAbonosReenvio,
     fecha: fechaComprobante
       ? new Date(fechaComprobante).toLocaleDateString('es-CO', {
           year: 'numeric',
@@ -16833,7 +17244,7 @@ function hayOperacionEnCurso() {
   // Con un pago a medias no se cambian los datos bajo el formulario: la cuota
   // elegida y sus valores quedarían desfasados de la lista.
   return inicializando.value || cambiandoMes.value || loadingPago.value ||
-    modalPago.value || modalConfirmarPago.value || modalRegistrarPagoSelector.value ||
+    modalPago.value || modalConfirmarPago.value || modalExcedente.value || modalRegistrarPagoSelector.value ||
     modalPagoRapido.value || modalCargaRapida.value || modalEditarCuota.value ||
     modalEliminarPago.value || modalGenerarCuotas.value
 }
