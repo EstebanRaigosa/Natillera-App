@@ -137,6 +137,9 @@
               </div>
               <p class="tablero-etiqueta tablero-etiqueta--clara relative mt-4">Llevas ahorrado</p>
               <p class="tablero-talon__valor relative mt-1 tabular-nums">${{ formatMoney(estado.totalAhorrado) }}</p>
+              <p v-if="ahorroAdicionalSocio > 0" class="tablero-etiqueta tablero-etiqueta--clara relative mt-1 tabular-nums">
+                Incluye ${{ formatMoney(ahorroAdicionalSocio) }} de ahorro adicional
+              </p>
               <!--
                 Una casilla por cuota, agrupadas por mes con el mes debajo: en quincenal las dos
                 quincenas quedan pegadas y separadas del mes vecino, que es lo que las distingue.
@@ -901,6 +904,11 @@ const primerNombre = computed(() => (datos.value?.socio?.nombre || '').trim().sp
 
 // La sanción es la guardada en cada cuota: la mantiene al día la app del admin. El socio no
 // la recalcula (recalcular escribe en la base, y el portal es de solo lectura).
+// Lo que el socio pagó de más y decidió ahorrar (ya incluido en «Llevas ahorrado»)
+const ahorroAdicionalSocio = computed(() =>
+  (datos.value?.cuotas || []).reduce((suma, c) => suma + (Number(c.valor_ahorro_adicional) || 0), 0)
+)
+
 const estado = computed(() => {
   if (!datos.value) return null
   return construirEstadoSocio({

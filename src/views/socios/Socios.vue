@@ -795,6 +795,9 @@
                 <p class="detalle-metric__value">
                   $ {{ formatMoney(resumenSocio.totalAportado) }}
                 </p>
+                <p v-if="resumenSocio.ahorroAdicional > 0" class="mt-0.5 text-[11px] font-semibold tabular-nums opacity-80">
+                  Incluye $ {{ formatMoney(resumenSocio.ahorroAdicional) }} de ahorro adicional
+                </p>
               </div>
               <div
                 class="detalle-metric"
@@ -1315,6 +1318,10 @@
                     Pagado $ {{ formatMoney(totalesCuotasSocioModal.totalPagado) }}
                     de $ {{ formatMoney(totalesCuotasSocioModal.totalObligacion) }}
                   </p>
+                  <!-- Aparte del «Pagado … de …»: es ahorro de más, no parte de lo que debía -->
+                  <p v-if="ahorroAdicionalCuotasSocioModal > 0" class="cuotas-resumen__total-sub font-semibold text-natillera-700 oscuro:text-natillera-300">
+                    + $ {{ formatMoney(ahorroAdicionalCuotasSocioModal) }} de ahorro adicional
+                  </p>
                 </div>
                 <div class="cuotas-resumen__progress" aria-hidden="true">
                   <div
@@ -1412,6 +1419,9 @@
                       <span>WhatsApp</span>
                     </button>
                   </div>
+                  <p v-if="cuotaData.ahorroAdicional > 0" class="cuotas-mobile-card__sub font-semibold tabular-nums text-natillera-700 oscuro:text-natillera-300">
+                    + $ {{ formatMoney(cuotaData.ahorroAdicional) }} de ahorro adicional
+                  </p>
                 </li>
               </ul>
             </div>
@@ -1457,6 +1467,12 @@
                   </p>
                   <p class="text-[10px] text-texto-suave leading-tight mt-0.5 truncate">
                     {{ subetiquetaValorCuotaSocioModal(cuotaData) }}
+                  </p>
+                  <p
+                    v-if="cuotaData.ahorroAdicional > 0"
+                    class="text-[10px] font-semibold leading-tight truncate tabular-nums text-natillera-700 oscuro:text-natillera-300"
+                  >
+                    + ${{ formatMoney(cuotaData.ahorroAdicional) }} ahorro adicional
                   </p>
                   <p
                     v-if="etiquetaFechaPagoCuotaSocioModal(cuotaData)"
@@ -2784,6 +2800,10 @@ watch(
 
 
 // Totales agregados de la modal de cuotas del socio (mostrados al inicio)
+const ahorroAdicionalCuotasSocioModal = computed(() =>
+  (cuotasSocioPorMes.value || []).reduce((suma, c) => suma + (c.ahorroAdicional || 0), 0)
+)
+
 const totalesCuotasSocioModal = computed(() => {
   const cuotas = cuotasSocioPorMes.value || []
   let pagadas = 0
@@ -3474,13 +3494,15 @@ const resumenSocio = computed(() => {
   const enMora = cuotasSocio.value.filter(c => c.estado === 'mora')
 
   // Con el ahorro adicional, que va aparte de valor_pagado
-  const totalAportado = cuotasSocio.value.reduce((sum, c) => sum + (c.valor_pagado || 0) + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
+  const ahorroAdicional = cuotasSocio.value.reduce((sum, c) => sum + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
+  const totalAportado = cuotasSocio.value.reduce((sum, c) => sum + (c.valor_pagado || 0), 0) + ahorroAdicional
   const totalPendiente = cuotasSocio.value
     .filter(c => c.estado === 'pendiente' || c.estado === 'parcial' || c.estado === 'mora')
     .reduce((sum, c) => sum + (c.valor_cuota - (c.valor_pagado || 0)), 0)
 
   return {
     totalAportado,
+    ahorroAdicional,
     totalPendiente,
     cuotasPagadas: pagadas.length,
     cuotasPendientes: pendientes.length,
@@ -5129,6 +5151,7 @@ async function verCuotasSocio(sn) {
         estado: estadoReal,
         valorCuota: cuota.valor_cuota || 0,
         valorPagado: cuota.valor_pagado || 0,
+        ahorroAdicional: parseFloat(cuota.valor_ahorro_adicional) || 0,
         sancion: sancionCuota,
         totalConSanciones: totalConSanciones,
         fechaVencimiento: fechaVencimiento,

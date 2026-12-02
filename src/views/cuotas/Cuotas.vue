@@ -3284,6 +3284,14 @@
                   de ${{ formatMoney(getTotalAPagarConActividadesSocio(cuota) + getTotalPagadoConActividadesSocio(cuota)) }} · pagó
                   <span class="font-semibold text-green-700 oscuro:text-green-300">${{ formatMoney(getTotalPagadoConActividadesSocio(cuota)) }}</span>
                 </p>
+                <!-- Lo pagado por encima de la cuota: va aparte del total porque no es deuda ni la completa -->
+                <p
+                  v-if="(Number(cuota.valor_ahorro_adicional) || 0) > 0"
+                  class="mt-1 flex items-center gap-1 px-3 text-[11px] font-semibold tabular-nums text-natillera-700 oscuro:text-natillera-300"
+                >
+                  <BanknotesIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  + ${{ formatMoney(cuota.valor_ahorro_adicional) }} de ahorro adicional
+                </p>
 
               <!-- Admin: activar/desactivar el cálculo de multa para esta cuota (solo raigo.16@gmail.com) -->
               <label
