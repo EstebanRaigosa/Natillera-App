@@ -18,6 +18,18 @@
 
   <!-- Guía rápida de Cuotas en carrusel: ya no sale sola (la sustituye el recorrido); ?ayuda=1 la abre -->
   <CuotasAyudaModal :show="!!modalAyudaCuotas" @close="requestCloseTopModal" />
+
+  <!-- Revisar pago: abonos, notas y comprobantes sin tocar valores; editar es un paso aparte -->
+  <RevisarPagoCuotaModal
+    :show="!!modalRevisarPago"
+    :cuota="cuotaRevisando"
+    :natillera-id="id"
+    :periodo="cuotaRevisando ? obtenerPeriodoComprobante(cuotaRevisando) : ''"
+    :puede-editar-soporte="(esAdmin || esUsuarioAdmin) && !esVisor"
+    :puede-editar-valores="!esVisor"
+    @close="requestCloseTopModal"
+    @editar-valores="abrirModalEditar"
+  />
   <!-- Recorrido guiado (skill natillerapp-recorrido-guiado): sale solo dos visitas y con «¿Cómo funciona?» -->
   <RecorridoInteractivo :pasos="pasosGuiaCuotas" :activo="guiaCuotasActiva" @terminar="cerrarGuiaCuotas" />
 
@@ -1172,12 +1184,12 @@
                         <div class="flex gap-2 w-full">
                           <button 
                             v-if="!esVisor"
-                            @click="abrirModalEditar(cuota)"
+                            @click="abrirModalRevisarPago(cuota)"
                             class="flex-1 min-w-0 px-3 py-3 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-1.5"
-                            title="Editar pago"
+                            title="Revisar pago"
                           >
                             <CheckIcon class="w-4 h-4" />
-                            <span class="hidden lg:inline">Editar</span>
+                            <span class="hidden lg:inline">Revisar</span>
                           </button>
                           <button 
                             @click="reenviarComprobante(cuota)"
@@ -1217,12 +1229,12 @@
                         <template v-if="(cuota.estadoReal || cuota.estado) === 'pagada'">
                         <button 
                             v-if="!esVisor"
-                            @click="abrirModalEditar(cuota)"
+                            @click="abrirModalRevisarPago(cuota)"
                             class="hidden sm:flex px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl text-sm items-center gap-2"
-                            title="Editar pago"
+                            title="Revisar pago"
                           >
                             <PencilIcon class="w-4 h-4" />
-                            <span>Editar</span>
+                            <span>Revisar</span>
                           </button>
                           <button 
                           @click="reenviarComprobante(cuota)"
@@ -1263,11 +1275,11 @@
                     </button>
                     <div v-if="!esVisor" class="flex gap-2">
                       <button 
-                        @click="abrirModalEditar(cuota)"
+                        @click="abrirModalRevisarPago(cuota)"
                         class="flex-1 px-4 py-3 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2"
                       >
                         <CheckIcon class="w-4 h-4" />
-                        <span>Editar</span>
+                        <span>Revisar</span>
                       </button>
                       <button 
                         @click="reenviarComprobante(cuota)"
@@ -1301,11 +1313,11 @@
                   <template v-else-if="(cuota.estadoReal || cuota.estado) === 'pagada'">
                   <button 
                       v-if="!esVisor"
-                      @click="abrirModalEditar(cuota)"
+                      @click="abrirModalRevisarPago(cuota)"
                       class="w-full px-6 py-3.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2"
                     >
                       <PencilIcon class="w-5 h-5" />
-                      <span>Editar</span>
+                      <span>Revisar</span>
                     </button>
                     <button 
                     @click="reenviarComprobante(cuota)"
@@ -1841,20 +1853,20 @@
                   <button 
                     v-if="!esVisor && ((cuota.estadoReal || cuota.estado) === 'parcial' || (getTotalPagadoConActividadesSocio(cuota) > 0 && getTotalPagadoConActividadesSocio(cuota) < getTotalAPagarConActividadesSocio(cuota)))"
                     type="button"
-                    @click="abrirModalEditar(cuota)"
+                    @click="abrirModalRevisarPago(cuota)"
                     class="min-h-11 min-w-11 px-2 py-1.5 text-texto-secundario hover:text-texto-medio hover:bg-superficie-suave text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 touch-manipulation"
-                    title="Editar cuota"
-                    aria-label="Editar cuota"
+                    title="Revisar pago"
+                    aria-label="Revisar pago"
                   >
                     <PencilIcon class="w-3 h-3" />
                   </button>
                   <button 
                     v-if="!esVisor && (cuota.estadoReal || cuota.estado) === 'pagada'"
                     type="button"
-                    @click="abrirModalEditar(cuota)"
+                    @click="abrirModalRevisarPago(cuota)"
                     class="min-h-11 min-w-11 px-2 py-1.5 text-texto-secundario hover:text-texto-medio hover:bg-superficie-suave text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 touch-manipulation"
-                    title="Editar pago"
-                    aria-label="Editar pago"
+                    title="Revisar pago"
+                    aria-label="Revisar pago"
                   >
                     <PencilIcon class="w-3 h-3" />
                   </button>
@@ -2640,6 +2652,60 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- Observaciones y comprobantes adjuntos a cada pago (migración 078) -->
+          <div v-if="soportesPagoCuota.length > 0" class="rounded-xl border border-borde bg-superficie-tarjeta p-3 sm:p-5 shadow-sm">
+            <div class="flex items-center gap-2 sm:gap-3 mb-3">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 bg-natillera-600 rounded-xl flex items-center justify-center shadow-md flex-shrink-0">
+                <PaperClipIcon class="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-bold text-texto">Soportes del pago</p>
+                <p class="text-xs text-texto-secundario">Observaciones y comprobantes de cada abono</p>
+              </div>
+            </div>
+            <ul class="space-y-2">
+              <li
+                v-for="soporte in soportesPagoCuota"
+                :key="soporte.id"
+                class="rounded-lg border border-borde-suave bg-superficie-suave p-3"
+              >
+                <div class="flex items-center justify-between gap-2 text-xs text-texto-secundario">
+                  <span>{{ formatDate(soporte.fecha_pago) }} · {{ soporte.forma_pago || 'efectivo' }}</span>
+                  <span class="font-bold tabular-nums text-texto">${{ formatMoney(soporte.valor_total) }}</span>
+                </div>
+                <p v-if="soporte.observaciones" class="mt-1.5 whitespace-pre-line break-words text-sm text-texto">{{ soporte.observaciones }}</p>
+                <!-- Foto: se ve directo y abre en grande al tocarla; PDF: enlace -->
+                <a
+                  v-if="soporte.soporte_url && (soporte.soporte_mime || '').startsWith('image/') && !soporte.imagenFallida"
+                  :href="soporte.soporte_url"
+                  target="_blank"
+                  rel="noopener"
+                  class="mt-2 block overflow-hidden rounded-lg border border-borde bg-superficie-tarjeta [touch-action:manipulation]"
+                  aria-label="Abrir comprobante en grande"
+                >
+                  <img
+                    :src="soporte.soporte_url"
+                    alt="Comprobante del abono"
+                    loading="lazy"
+                    class="mx-auto block max-h-[22rem] w-full object-contain"
+                    @error="soporte.imagenFallida = true"
+                  />
+                </a>
+                <a
+                  v-else-if="soporte.soporte_url"
+                  :href="soporte.soporte_url"
+                  target="_blank"
+                  rel="noopener"
+                  class="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg px-2 text-sm font-semibold text-natillera-700 oscuro:text-natillera-300 hover:underline [touch-action:manipulation]"
+                >
+                  <PaperClipIcon class="h-4 w-4 flex-shrink-0" />
+                  <span class="truncate">Ver comprobante{{ soporte.soporte_nombre ? ` · ${soporte.soporte_nombre}` : '' }}</span>
+                </a>
+                <p v-else-if="soporte.soporte_ruta" class="mt-2 text-xs text-texto-suave">Comprobante adjunto (no se pudo abrir ahora)</p>
+              </li>
+            </ul>
           </div>
 
           <!-- Historial de Pagos -->
@@ -4732,6 +4798,13 @@
               </Transition>
               </template>
             </div>
+
+            <!-- Observaciones y comprobante de la consignación: quedan en esta transacción
+                 para conciliar después contra el extracto (migración 078) -->
+            <SoportePagoCampos
+              v-model:observaciones="formPago.observaciones"
+              v-model:archivo="formPago.soporte"
+            />
           </div>
         </div>
 
@@ -5464,278 +5537,17 @@
             </div>
           </Transition>
 
-          <!-- Comprobante Visual (esto se convierte en imagen) -->
-          <!-- Se captura como imagen y se comparte: siempre en claro (skill modo oscuro, regla 6) -->
-          <div 
+          <!-- Comprobante Visual (esto se convierte en imagen). Mismo componente y estilo del
+               sistema que el portal del socio: cabecera de marca, tarjetas sobre salvia y el total
+               destacado. Se captura y comparte: siempre en claro (skill modo oscuro, regla 6). -->
+          <div
             id="comprobante-pago"
             ref="comprobanteRef"
             data-tema="claro"
-            class="bg-superficie-tarjeta rounded-2xl overflow-hidden"
-            style="box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);"
+            class="rounded-2xl bg-[#eef2ee] p-2"
           >
-          <!-- Cabecera con la identidad del tipo: pago de cuota -->
-          <div style="background: #1B5E37; padding: 14px 16px;">
-            <TipoComprobante clave="cuota" />
+            <ComprobantePagoSocio v-if="pagoComprobanteSistema" :pago="pagoComprobanteSistema" :fluido="true" />
           </div>
-          <!-- Contenido del comprobante con fondo verdoso claro -->
-          <div class="comprobante-content" style="background: #ecfdf5; padding: 14px 12px; color: #1f2937;">
-            
-            <!-- SECCIÓN 1: INFORMACIÓN DEL PAGO (Parte Superior) -->
-            <div style="background: white; padding: 12px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); margin-bottom: 10px;">
-              <!-- Valor pagado y estado -->
-              <div style="text-align: center; margin-bottom: 10px;">
-                <p style="color: #6b7280; font-size: 9px; margin: 0 0 4px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">MONTO PAGADO</p>
-                <p style="font-size: 28px; font-weight: 900; margin: 0 0 4px 0; letter-spacing: -1px; color: #059669;">
-                  ${{ formatMoney(pagoRegistrado?.valor) }}
-                </p>
-                <div 
-                  :style="pagoRegistrado?.esParcial
-                    ? 'background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border: 1.5px solid #fcd34d;'
-                    : 'background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%); border: 1.5px solid #10b981;'"
-                  style="border-radius: 12px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 4px;"
-                >
-                  <span 
-                    :style="pagoRegistrado?.esParcial
-                      ? 'width: 5px; height: 5px; background: #f59e0b;'
-                      : 'width: 5px; height: 5px; background: #10b981;'"
-                    style="border-radius: 50%; display: inline-block;"
-                  ></span>
-                  <p 
-                    :style="pagoRegistrado?.esParcial
-                      ? 'color: #f59e0b;'
-                      : 'color: #059669;'"
-                    style="font-size: 9px; margin: 0; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;"
-                  >
-                    {{ pagoRegistrado?.esParcial ? 'PAGO PARCIAL' : 'PAGO COMPLETO' }}
-                  </p>
-                </div>
-                <!-- Código de comprobante sutil -->
-                <p v-if="pagoRegistrado?.codigoComprobante" style="color: #9ca3af; font-size: 11px; margin: 6px 0 0 0; font-weight: 500; letter-spacing: 0.3px; font-family: 'Courier New', monospace;">
-                  {{ pagoRegistrado.codigoComprobante }}
-                </p>
-              </div>
-              
-              <!-- Grid compacto: Nombre, Período, Fecha, Forma de pago -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;">
-                <div>
-                  <p style="color: #9ca3af; font-size: 8px; margin: 0 0 3px 0; font-weight: 700; text-transform: uppercase;">Socio</p>
-                  <p style="font-weight: 600; font-size: 11px; margin: 0; color: #111827; line-height: 1.2;">{{ pagoRegistrado?.socioNombre }}</p>
-                </div>
-                <div>
-                  <p style="color: #9ca3af; font-size: 8px; margin: 0 0 3px 0; font-weight: 700; text-transform: uppercase;">Período</p>
-                  <p style="font-weight: 600; font-size: 11px; margin: 0; color: #111827; line-height: 1.2;">{{ pagoRegistrado?.periodo || 'N/A' }}</p>
-                </div>
-                <div>
-                  <p style="color: #9ca3af; font-size: 8px; margin: 0 0 3px 0; font-weight: 700; text-transform: uppercase;">Fecha</p>
-                  <p style="font-weight: 600; font-size: 11px; margin: 0; color: #111827; line-height: 1.4; white-space: pre-line;">{{ pagoRegistrado?.fecha || pagoRegistrado?.fechaCorta || 'N/A' }}</p>
-                </div>
-                <div>
-                  <p style="color: #9ca3af; font-size: 8px; margin: 0 0 3px 0; font-weight: 700; text-transform: uppercase;">Forma de Pago</p>
-                  <div style="display: flex; align-items: center; gap: 4px;">
-                    <span style="font-size: 12px;">{{ pagoRegistrado?.tipoPago === 'transferencia' ? '💳' : '💵' }}</span>
-                    <p style="font-weight: 600; font-size: 11px; margin: 0; color: #111827;">
-                      {{ pagoRegistrado?.tipoPago === 'transferencia' ? 'Transferencia' : 'Efectivo' }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            <!-- SECCIÓN 2: CONCEPTOS PAGADOS (totales de la cuota; siempre visible al reenviar) -->
-            <div style="margin-bottom: 10px; background: white; padding: 10px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);">
-              <p style="color: #6b7280; font-size: 9px; margin: 0 0 8px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;">CONCEPTOS PAGADOS</p>
-              <div style="display: flex; flex-direction: column; gap: 6px;">
-                <!-- Cuota -->
-                <div v-if="pagoRegistrado?.valorCuotaPagada > 0" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="font-size: 14px;">💵</span>
-                    <p style="color: #065f46; font-size: 11px; margin: 0; font-weight: 600;">Cuota</p>
-                  </div>
-                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #065f46;">${{ formatMoney(pagoRegistrado?.valorCuotaPagada || 0) }}</p>
-                </div>
-                <!-- Sanción -->
-                <div v-if="pagoRegistrado?.valorSancionPagada > 0" style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <div style="width: 20px; height: 20px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(220, 38, 38, 0.3);">
-                      <span style="color: white; font-size: 12px; font-weight: 900; line-height: 1;">!</span>
-                    </div>
-                    <p style="color: #991b1b; font-size: 11px; margin: 0; font-weight: 600;">Sanción</p>
-                  </div>
-                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #dc2626;">${{ formatMoney(pagoRegistrado?.valorSancionPagada || 0) }}</p>
-                </div>
-                <!-- Actividades -->
-                <template v-if="pagoRegistrado?.tieneActividades && (pagoRegistrado?.valorActividadesPagado || 0) > 0">
-                  <template v-if="(pagoRegistrado.actividadesPagadas || []).length > 0">
-                    <div 
-                      v-for="(actividad, index) in pagoRegistrado.actividadesPagadas" 
-                      :key="index"
-                      style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;"
-                    >
-                      <div style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">
-                        <span style="font-size: 14px; flex-shrink: 0;">📅</span>
-                        <p style="color: #6b21a8; font-size: 11px; margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                          {{ limpiarDescripcionActividad(actividad?.descripcion || actividad?.actividad?.descripcion || 'Actividad') }}
-                        </p>
-                      </div>
-                      <p style="font-size: 13px; font-weight: 700; margin: 0; color: #6b21a8; flex-shrink: 0; margin-left: 8px;">
-                        ${{ formatMoney((actividad?.valor_pendiente || 0) || (actividad?.valor_asignado || 0)) }}
-                      </p>
-                    </div>
-                  </template>
-                  <div v-else style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <span style="font-size: 14px;">📅</span>
-                      <p style="color: #6b21a8; font-size: 11px; margin: 0; font-weight: 600;">Actividades</p>
-                    </div>
-                    <p style="font-size: 13px; font-weight: 700; margin: 0; color: #6b21a8;">${{ formatMoney(pagoRegistrado?.valorActividadesPagado || 0) }}</p>
-                  </div>
-                </template>
-                <!-- Cuotas de préstamos -->
-                <template v-if="pagoRegistrado?.tieneCuotasPrestamos && (pagoRegistrado?.valorCuotasPrestamosPagado || 0) > 0">
-                  <template v-if="(pagoRegistrado.cuotasPrestamosPagadas || []).length > 0">
-                    <div 
-                      v-for="(cuotaPrestamo, index) in pagoRegistrado.cuotasPrestamosPagadas" 
-                      :key="index"
-                      style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;"
-                    >
-                      <div style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">
-                        <span style="font-size: 14px; flex-shrink: 0;">💰</span>
-                        <p style="color: #1e40af; font-size: 11px; margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                          {{ cuotaPrestamo.nombre }}
-                        </p>
-                      </div>
-                      <p style="font-size: 13px; font-weight: 700; margin: 0; color: #1e40af; flex-shrink: 0; margin-left: 8px;">
-                        ${{ formatMoney(cuotaPrestamo.valor || 0) }}
-                      </p>
-                    </div>
-                  </template>
-                  <div v-else style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <span style="font-size: 14px;">💰</span>
-                      <p style="color: #1e40af; font-size: 11px; margin: 0; font-weight: 600;">Cuotas de préstamos</p>
-                    </div>
-                    <p style="font-size: 13px; font-weight: 700; margin: 0; color: #1e40af;">${{ formatMoney(pagoRegistrado?.valorCuotasPrestamosPagado || 0) }}</p>
-                  </div>
-                </template>
-                <!-- Ahorro adicional: lo que pagó de más y decidió ahorrar -->
-                <div v-if="(pagoRegistrado?.ahorroAdicional || 0) > 0" style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="font-size: 14px;">🐷</span>
-                    <p style="color: #065f46; font-size: 11px; margin: 0; font-weight: 600;">Ahorro adicional</p>
-                  </div>
-                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #047857;">${{ formatMoney(pagoRegistrado?.ahorroAdicional || 0) }}</p>
-                </div>
-                <!-- Lo que pagó de más y se abonó a sus cuotas siguientes, una por renglón -->
-                <div
-                  v-for="abono in (pagoRegistrado?.abonosSiguientes || [])"
-                  :key="abono.id"
-                  style="background: #f0fdf4; border: 1px dashed #86efac; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;"
-                >
-                  <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-                    <span style="font-size: 14px; flex-shrink: 0;">➡️</span>
-                    <p style="color: #065f46; font-size: 11px; margin: 0; font-weight: 600;">Abono a {{ abono.periodo }}</p>
-                  </div>
-                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #047857; flex-shrink: 0;">${{ formatMoney(abono.valor) }}</p>
-                </div>
-                <!-- 4×1000 (GMF): total acumulado; con varios abonos también en Historial por fila -->
-                <div
-                  v-if="impuesto4x1000Comprobante > 0"
-                  style="background: #f0f9ff; border: 1px solid #7dd3fc; border-radius: 8px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;"
-                >
-                  <div style="display: flex; align-items: center; gap: 6px;">
-                    <span style="font-size: 14px;">🏦</span>
-                    <p style="color: #0c4a6e; font-size: 11px; margin: 0; font-weight: 600;">4×1000 (GMF)</p>
-                  </div>
-                  <p style="font-size: 13px; font-weight: 700; margin: 0; color: #0369a1;">${{ formatMoney(impuesto4x1000Comprobante) }}</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- SECCIÓN 2B: ABONOS DE ESTA CUOTA.
-                 Aparece cuando el socio pagó en varias veces: una fila por abono con su fecha y su
-                 monto, y el total abonado al cierre. Sin emoji ni gradientes: esto se convierte en
-                 imagen para WhatsApp y debe imprimir limpio. -->
-            <div
-              v-if="abonosComprobante.length > 1"
-              style="margin-bottom: 12px; background: #ffffff; border: 1px solid #d1fae5; border-radius: 12px; overflow: hidden;"
-            >
-              <div style="background: #ecfdf5; padding: 8px 12px; border-bottom: 1px solid #d1fae5;">
-                <p style="margin: 0; color: #047857; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px;">
-                  Abonos de esta cuota
-                </p>
-                <p style="margin: 2px 0 0 0; color: #059669; font-size: 10px; font-weight: 500;">
-                  {{ abonosComprobante.length }} pagos registrados
-                </p>
-              </div>
-
-              <div style="padding: 4px 12px 8px;">
-                <div
-                  v-for="(abono, idx) in abonosComprobante"
-                  :key="idx"
-                  :style="'display: flex; align-items: flex-start; gap: 10px; padding: 9px 0;' + (idx > 0 ? ' border-top: 1px dashed #d1fae5;' : '')"
-                >
-                  <span style="flex-shrink: 0; width: 20px; height: 20px; border-radius: 999px; background: #d1fae5; color: #047857; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 1px;">
-                    {{ abono.n }}
-                  </span>
-
-                  <div style="flex-grow: 1; min-width: 0;">
-                    <p style="margin: 0; color: #111827; font-size: 11.5px; font-weight: 700; line-height: 1.3;">
-                      {{ abono.fecha }}
-                    </p>
-                    <p v-if="abono.detalle" style="margin: 1px 0 0 0; color: #6b7280; font-size: 10px; font-weight: 500; line-height: 1.35;">
-                      {{ abono.detalle }}
-                    </p>
-                  </div>
-
-                  <span style="flex-shrink: 0; color: #047857; font-size: 12.5px; font-weight: 800; text-align: right;">
-                    ${{ formatMoney(abono.total) }}
-                  </span>
-                </div>
-
-                <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-top: 1.5px solid #047857; padding-top: 8px; margin-top: 4px;">
-                  <span style="color: #065f46; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;">Total abonado</span>
-                  <span style="color: #047857; font-size: 14px; font-weight: 800;">
-                    ${{ formatMoney(abonosComprobante.reduce((s, a) => s + (Number(a.total) || 0), 0)) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- SECCIÓN 3: RESUMEN DE PAGO PARCIAL (solo si es pago parcial, queda pendiente) -->
-            <div v-if="pagoRegistrado?.esParcial && pagoRegistrado?.valorPendiente > 0" style="margin-bottom: 10px; background: #fef3c7; border: 1.5px solid #fbbf24; border-radius: 12px; padding: 10px; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.1);">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <p style="color: #92400e; font-size: 9px; font-weight: 800; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">RESUMEN PARCIAL</p>
-              </div>
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-                <div>
-                  <p style="color: #92400e; font-size: 8px; margin: 0 0 3px 0; font-weight: 600; text-transform: uppercase;">Total a Pagar</p>
-                  <p style="color: #78350f; font-size: 13px; margin: 0; font-weight: 700;">${{ formatMoney((pagoRegistrado?.valorCuota || 0) + (pagoRegistrado?.sancion || 0) + (pagoRegistrado?.valorActividades || 0) + (pagoRegistrado?.totalCuotasPrestamos || 0)) }}</p>
-                </div>
-                <div>
-                  <p style="color: #92400e; font-size: 8px; margin: 0 0 3px 0; font-weight: 600; text-transform: uppercase;">Total Pagado</p>
-                  <p style="color: #059669; font-size: 13px; margin: 0; font-weight: 700;">${{ formatMoney(pagoRegistrado?.valorPagadoTotal || 0) }}</p>
-                </div>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid #fbbf24;">
-                <p style="color: #92400e; font-size: 9px; margin: 0; font-weight: 800; text-transform: uppercase;">Pendiente</p>
-                <p style="color: #f97316; font-size: 16px; margin: 0; font-weight: 900;">${{ formatMoney(pagoRegistrado?.valorPendiente || 0) }}</p>
-              </div>
-            </div>
-
-            <!-- FOOTER -->
-            <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; text-align: center;">
-              <div style="display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <div style="width: 3px; height: 3px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 50%; box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);"></div>
-                <p style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; font-size: 10px; margin: 0; font-weight: 700; letter-spacing: 0.5px;">
-                  Natillerapp
-                </p>
-                <div style="width: 3px; height: 3px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 50%; box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);"></div>
-              </div>
-            </div>
-
-          </div>
-        </div>
 
         </div>
 
@@ -6997,6 +6809,9 @@ import CargaBoton from '../../components/carga/CargaBoton.vue'
 import SocioFormModal from '../../components/socios/SocioFormModal.vue'
 import ComprobanteVariasCuotasModal from '../../components/cuotas/ComprobanteVariasCuotasModal.vue'
 import PagoRapidoSocioModal from '../../components/cuotas/PagoRapidoSocioModal.vue'
+import SoportePagoCampos from '../../components/cuotas/SoportePagoCampos.vue'
+import RevisarPagoCuotaModal from '../../components/cuotas/RevisarPagoCuotaModal.vue'
+import { subirSoportePago, borrarSoportePago, urlSoportePago } from '../../composables/useSoportePago'
 import { useNotificationStore } from '../../stores/notifications'
 import { useEditarSocio, cargarSocioNatillera, formularioSocioVacio, formularioDesdeSocio } from '../../composables/useEditarSocio'
 import { numeroWhatsApp } from '../../utils/telefono'
@@ -7062,7 +6877,8 @@ import {
   BuildingOffice2Icon,
   BanknotesIcon,
   CreditCardIcon,
-  MinusIcon
+  MinusIcon,
+  PaperClipIcon
 } from '@heroicons/vue/24/outline'
 import { UserIcon as UserIconSolid } from '@heroicons/vue/24/solid'
 import DatePicker from '../../components/DatePicker.vue'
@@ -7075,7 +6891,7 @@ import CargaCaja from '../../components/carga/CargaCaja.vue'
 import CargaRapidaPagosModal from '../../components/cuotas/CargaRapidaPagosModal.vue'
 import CuotasSkeleton from '../../components/CuotasSkeleton.vue'
 import ModalWrapper from '../../components/ModalWrapper.vue'
-import TipoComprobante from '../../components/comprobantes/TipoComprobante.vue'
+import ComprobantePagoSocio from '../../components/estado/ComprobantePagoSocio.vue'
 import CuotasAyudaModal from '../../components/CuotasAyudaModal.vue'
 import RecorridoInteractivo from '../../components/RecorridoInteractivo.vue'
 import { crearContadorGuia } from '../../composables/useContadorGuia'
@@ -7382,12 +7198,31 @@ async function abrirPagoCuotaDesdeSocio(cuota) {
   if (!cuota) return
   abrirModalPago(cuota)
 }
-/** Edita el pago existente de una cuota desde el modal del socio (reabre el modal al cerrar). */
+/** Revisa el pago existente de una cuota desde el modal del socio (reabre el modal al cerrar). */
 async function abrirEdicionCuotaDesdeSocio(cuota) {
   if (!cuota) return
-  abrirModalEditar(cuota)
+  abrirModalRevisarPago(cuota)
 }
-/** Clic en una cuota del modal del socio: si ya tiene algún pago → editar; si no → registrar pago. */
+
+/*
+ * «Revisar pago»: ver cada abono sin riesgo de cambiar la plata. Editar valores o fecha es
+ * un paso aparte desde ahí (abre el modal de edición encima; al cerrarlo vuelve la revisión).
+ */
+const modalRevisarPago = ref(false)
+const cuotaRevisando = ref(null)
+function abrirModalRevisarPago(cuota) {
+  if (!cuota) return
+  guardarScrollMain()
+  cuotaRevisando.value = cuota
+  asignarScrollAntesDeAbrirModal()
+  modalRevisarPago.value = true
+}
+function cerrarModalRevisarPago() {
+  modalRevisarPago.value = false
+  cuotaRevisando.value = null
+  if (!__modalStackSync.skip) __modalStackSync.afterDismiss?.()
+}
+/** Clic en una cuota del modal del socio: si ya tiene algún pago → revisar; si no → registrar pago. */
 function abrirAccionCuotaDesdeSocio(cuota) {
   if (!cuota || esVisor.value) return
   if (getTotalPagadoConActividadesSocio(cuota) > 0) {
@@ -7814,7 +7649,7 @@ const comprobanteRef = ref(null)
 const preparadorComprobantePago = crearPreparadorComprobante({
   elemento: comprobanteRef,
   origen: () => (modalConfirmacion.value ? pagoRegistrado.value : null),
-  fondo: '#ecfdf5',
+  fondo: '#eef2ee', // salvia del sistema de comprobantes (igual que el portal)
   nombreArchivo: () => `comprobante-${pagoRegistrado.value?.socioNombre?.replace(/\s+/g, '-') || 'pago'}-${Date.now()}.png`
 })
 const archivoComprobantePago = preparadorComprobantePago.archivo
@@ -8518,6 +8353,12 @@ const { requestCloseTop: requestCloseTopModal, replaceTop: replaceTopModal, hasO
     hide: () => { modalEditarCuota.value = false },
     show: () => { modalEditarCuota.value = true },
     dismiss: cerrarModalEditarCuota
+  },
+  revisarPago: {
+    isOpen: computed(() => !!modalRevisarPago.value),
+    hide: () => { modalRevisarPago.value = false },
+    show: () => { modalRevisarPago.value = true },
+    dismiss: cerrarModalRevisarPago
   },
   editarSocio: {
     isOpen: computed(() => !!modalEditarSocio.value),
@@ -9478,6 +9319,9 @@ const formPago = reactive({
   aplicaImpuesto4x1000: false,
   /** Fecha real en que se recibió el dinero (YYYY-MM-DD). Es la referencia del cobro: la mora y la sanción se miden hasta ese día. */
   fecha_pago: getCurrentDateISO(),
+  /** Nota libre del pago y foto/PDF de la consignación (migración 078), ambos opcionales. */
+  observaciones: '',
+  soporte: null,
 })
 
 /**
@@ -9656,6 +9500,8 @@ function cerrarModalPago() {
   formPago.tipo_pago = 'efectivo'
   formPago.aplicaImpuesto4x1000 = false
   formPago.fecha_pago = getCurrentDateISO()
+  formPago.observaciones = ''
+  formPago.soporte = null
   destinoExcedente.value = null
   mostrandoAnimacionPago.value = false
   if (!__modalStackSync.skip) __modalStackSync.afterDismiss?.()
@@ -9796,6 +9642,48 @@ const abonosComprobante = computed(() => {
     { n: 1, fecha: reg.fechaPagoAnterior || 'Abono anterior', detalle: reg.formaPagoAnteriorTexto || '', total: anterior },
     { n: 2, fecha: reg.fecha || reg.fechaCorta || 'Hoy', detalle: reg.tipoPago === 'transferencia' ? 'Transferencia' : 'Efectivo', total: estaVez }
   ]
+})
+
+/**
+ * El pago registrado en la forma que espera ComprobantePagoSocio (el comprobante con el estilo
+ * del sistema, el mismo del portal). Conserva todo lo que mostraba el comprobante anterior:
+ * conceptos con su detalle, ahorro adicional, abonos a siguientes cuotas, 4×1000, abonos de la
+ * cuota y el resumen del pago parcial.
+ */
+const pagoComprobanteSistema = computed(() => {
+  const p = pagoRegistrado.value
+  if (!p) return null
+  const actividades = p.tieneActividades ? (Number(p.valorActividadesPagado) || 0) : 0
+  const prestamo = p.tieneCuotasPrestamos ? (Number(p.valorCuotasPrestamosPagado) || 0) : 0
+  const totalAPagar = (Number(p.valorCuota) || 0) + (Number(p.sancion) || 0) + (Number(p.valorActividades) || 0) + (Number(p.totalCuotasPrestamos) || 0)
+  return {
+    socioNombre: p.socioNombre,
+    natilleraNombre: natilleraNombre.value,
+    periodo: p.periodo || 'N/A',
+    fecha: p.fecha || p.fechaCorta || 'N/A',
+    formaPago: p.tipoPago === 'transferencia' ? 'Transferencia' : 'Efectivo',
+    codigo: p.codigoComprobante,
+    total: p.valor,
+    esParcial: !!p.esParcial,
+    pendienteCuota: p.esParcial ? (Number(p.valorPendiente) || 0) : 0,
+    totalAPagar,
+    totalPagado: Number(p.valorPagadoTotal) || 0,
+    cuota: Number(p.valorCuotaPagada) || 0,
+    sancion: Number(p.valorSancionPagada) || 0,
+    actividades,
+    detalleActividades: actividades > 0
+      ? (p.actividadesPagadas || []).map(a => ({
+          nombre: limpiarDescripcionActividad(a?.descripcion || a?.actividad?.descripcion || 'Actividad'),
+          valor: (a?.valor_pendiente || 0) || (a?.valor_asignado || 0)
+        }))
+      : [],
+    prestamo,
+    detalleCuotasPrestamo: prestamo > 0 ? (p.cuotasPrestamosPagadas || []) : [],
+    ahorroAdicional: Number(p.ahorroAdicional) || 0,
+    abonosSiguientes: p.abonosSiguientes || [],
+    impuesto4x1000: impuesto4x1000Comprobante.value,
+    abonos: abonosComprobante.value.map(a => ({ fecha: a.fecha, total: a.total, detalle: a.detalle }))
+  }
 })
 
 /** Suma montos de líneas 4×1000 / GMF en un arreglo tipo historialPagos del comprobante. */
@@ -11461,12 +11349,44 @@ async function abrirModalDetalleCuota(cuota) {
       if (main && scrollMainAntesModal.value > 0) main.scrollTop = scrollMainAntesModal.value
     })
   })
+  soportesPagoCuota.value = []
+  if (cuota?.id) cargarSoportesPagoCuota(cuota.id)
   // Cargar historial de pagos si la cuota tiene pagos
   if (cuota && (cuota.valor_pagado > 0 || cuota.codigo_comprobante)) {
     await cargarHistorialPagosCuota(cuota.id)
   } else {
     historialPagosCuota.value = []
   }
+}
+
+/** Pagos de la cuota con observaciones o comprobante adjunto (migración 078). */
+const soportesPagoCuota = ref([])
+
+async function cargarSoportesPagoCuota(cuotaId) {
+  const { data, error } = await supabase
+    .from('historial_pagos_cuota')
+    .select('id, fecha_pago, forma_pago, valor_total, observaciones, soporte_ruta, soporte_nombre, soporte_mime')
+    .eq('cuota_id', cuotaId)
+    .or('observaciones.not.is.null,soporte_ruta.not.is.null')
+    .order('fecha_pago', { ascending: true })
+  if (error) {
+    console.warn('No se pudieron cargar los soportes del pago:', error.message)
+    return
+  }
+  /*
+   * La URL se firma al cargar, no al tocar: en iOS window.open/un enlace que espera un
+   * await pierde el gesto y Safari bloquea la pestaña. Dura 15 min, de sobra para el modal.
+   */
+  const filas = await Promise.all((data || []).map(async (fila) => {
+    if (!fila.soporte_ruta) return { ...fila, soporte_url: null }
+    try {
+      return { ...fila, soporte_url: await urlSoportePago(fila.soporte_ruta) }
+    } catch {
+      return { ...fila, soporte_url: null }
+    }
+  }))
+  // El usuario pudo cambiar de cuota mientras se firmaba
+  if (cuotaDetalle.value?.id === cuotaId) soportesPagoCuota.value = filas
 }
 
 /* ── Eliminar un pago registrado ─────────────────────────────────────────────── */
@@ -12527,6 +12447,8 @@ async function abrirModalPago(cuota) {
   const baseCuota = getTotalAPagar(cuota)
   formPago.valor = Math.max(0, baseCuota)
   formPago.tipo_pago = 'efectivo'
+  formPago.observaciones = ''
+  formPago.soporte = null
   destinoExcedente.value = null
   formPago.aplicaImpuesto4x1000 = false
   actividadesDesplegableAbierto.value = false
@@ -14180,6 +14102,18 @@ async function handleRegistrarPago() {
           pagado: valorCuotasPrestamosPagado > 0
         }))
     : []
+  // El soporte se sube antes del pago: si falla, el pago aún no existe y el usuario puede
+  // reintentar o quitar el archivo sin dejar un abono a medias.
+  let soportePago = null
+  if (formPago.soporte) {
+    try {
+      soportePago = await subirSoportePago({ natilleraId: id, cuotaId: cuotaSeleccionada.value.id, archivo: formPago.soporte })
+    } catch (e) {
+      mostrandoAnimacionPago.value = false
+      notificationStore.error(`No se pudo subir el comprobante: ${e?.message || e}. El pago no se registró; reintenta o quita el archivo.`, 'Comprobante de pago', 10000)
+      return
+    }
+  }
   const result = await cuotasStore.registrarPago(
     cuotaSeleccionada.value.id,
     valorPagado,
@@ -14200,6 +14134,8 @@ async function handleRegistrarPago() {
       // store debe cobrar. Sin esto el store recalculaba contra hoy y cobraba una multa distinta
       // de la que el usuario acababa de ver.
       sancionAFecha: sancion,
+      observaciones: formPago.observaciones,
+      soporte: soportePago,
       _socioNombre: socioNombre,
       _natilleraNombre: natilleraNombre.value || null,
       _natilleraConfig: natilleraConfigCache || null,
@@ -14208,6 +14144,8 @@ async function handleRegistrarPago() {
       _periodicidadSocio: cuotaSeleccionada.value.socio_natillera?.periodicidad
     }
   )
+  // Pago fallido: el archivo quedaría huérfano en el bucket
+  if (!result.success && soportePago) borrarSoportePago(soportePago.ruta)
   
   // El excedente elegido como abono, una cuota tras otra y en orden: el abono a una cuota en
   // mora paga primero su sanción, y la mora de la siguiente depende de cómo quedó la anterior.
@@ -14606,9 +14544,11 @@ async function handleRegistrarPago() {
     formPago.valor = 0
     formPago.tipo_pago = 'efectivo'
     formPago.aplicaImpuesto4x1000 = false
+    formPago.observaciones = ''
+    formPago.soporte = null
     destinoExcedente.value = null
     actividadesSeleccionadas.value.clear()
-    
+
     // Fire-and-forget: persistir historial en comprobantes + recargar datos
     // Todas estas operaciones se completan en background sin bloquear la UI
     ;(async () => {

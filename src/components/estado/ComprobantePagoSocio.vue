@@ -39,7 +39,7 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed #d1d5db;">
             <div v-for="dato in datosPago" :key="dato.etiqueta" style="min-width: 0;">
               <p style="margin: 0; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8;">{{ dato.etiqueta }}</p>
-              <p style="margin: 2px 0 0; font-size: 12.5px; font-weight: 700; line-height: 1.3; color: #0f172a; overflow-wrap: anywhere;">{{ dato.valor }}</p>
+              <p style="margin: 2px 0 0; font-size: 12.5px; font-weight: 700; line-height: 1.3; color: #0f172a; overflow-wrap: anywhere; white-space: pre-line;">{{ dato.valor }}</p>
             </div>
           </div>
         </div>
@@ -78,8 +78,15 @@
                 :style="a.actual ? 'background: #1B5E37; color: #ffffff;' : 'background: #e8f3ea; color: #1B5E37;'"
                 style="flex-shrink: 0; width: 22px; height: 22px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;"
               >{{ i + 1 }}</span>
-              <span style="flex: 1; font-size: 12px; font-weight: 600; color: #334155;">{{ a.fecha }}<span v-if="a.actual" style="color: #1B5E37; font-weight: 800;"> · este</span></span>
-              <span style="font-size: 12.5px; font-weight: 800; color: #0f172a;">${{ formatMoney(a.total) }}</span>
+              <span style="flex: 1; min-width: 0;">
+                <span style="display: block; font-size: 12px; font-weight: 600; color: #334155;">{{ a.fecha }}<span v-if="a.actual" style="color: #1B5E37; font-weight: 800;"> · este</span></span>
+                <span v-if="a.detalle" style="display: block; margin-top: 1px; font-size: 10.5px; font-weight: 500; line-height: 1.35; color: #64748b;">{{ a.detalle }}</span>
+              </span>
+              <span style="flex-shrink: 0; font-size: 12.5px; font-weight: 800; color: #0f172a;">${{ formatMoney(a.total) }}</span>
+            </div>
+            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 2px; padding-top: 8px; border-top: 1.5px solid #1B5E37;">
+              <span style="font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #1B5E37;">Total abonado</span>
+              <span style="font-size: 14px; font-weight: 800; color: #1B5E37;">${{ formatMoney(totalAbonado) }}</span>
             </div>
           </div>
         </div>
@@ -87,10 +94,26 @@
         <!-- Sección 4: lo que falta de la cuota, si el abono no la completó -->
         <div
           v-if="pago.esParcial && num(pago.pendienteCuota) > 0"
-          style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 16px; background: #fff7ed; border: 1px solid #fed7aa;"
+          style="margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: #fff7ed; border: 1px solid #fed7aa;"
         >
-          <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #9a3412; line-height: 1.3;">Falta por<br>pagar de la cuota</span>
-          <span style="font-size: 20px; font-weight: 800; color: #c2410c; white-space: nowrap;">${{ formatMoney(pago.pendienteCuota) }}</span>
+          <!-- Cuánto era y cuánto lleva: solo si quien arma el comprobante lo conoce (Cuotas) -->
+          <div
+            v-if="num(pago.totalAPagar) > 0"
+            style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #fdba74;"
+          >
+            <div>
+              <p style="margin: 0; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #9a3412;">Total a pagar</p>
+              <p style="margin: 2px 0 0; font-size: 13px; font-weight: 800; color: #7c2d12;">${{ formatMoney(pago.totalAPagar) }}</p>
+            </div>
+            <div>
+              <p style="margin: 0; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #9a3412;">Total pagado</p>
+              <p style="margin: 2px 0 0; font-size: 13px; font-weight: 800; color: #1B5E37;">${{ formatMoney(pago.totalPagado) }}</p>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+            <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #9a3412; line-height: 1.3;">Falta por<br>pagar de la cuota</span>
+            <span style="font-size: 20px; font-weight: 800; color: #c2410c; white-space: nowrap;">${{ formatMoney(pago.pendienteCuota) }}</span>
+          </div>
         </div>
 
         <p
@@ -112,9 +135,11 @@ import TipoComprobante from '../comprobantes/TipoComprobante.vue'
 const props = defineProps({
   /**
    * socioNombre, natilleraNombre, fecha, periodo, formaPago, codigo, total, esParcial,
-   * pendienteCuota, abonos [{ fecha, total, actual }], y los conceptos: cuota, sancion,
+   * pendienteCuota, abonos [{ fecha, total, actual, detalle }], y los conceptos: cuota, sancion,
    * actividades (+ detalleActividades [{ nombre, valor }]), prestamo (+ detalleCuotasPrestamo
    * [{ nombre, valor }]) e impuesto4x1000.
+   * Opcionales (los usa Cuotas): ahorroAdicional, abonosSiguientes [{ periodo, valor }],
+   * totalAPagar y totalPagado (resumen del pago parcial).
    */
   pago: { type: Object, required: true },
   fluido: { type: Boolean, default: false }
@@ -152,9 +177,15 @@ const conceptos = computed(() => {
   if (num(p.sancion) > 0) filas.push({ clave: 'sancion', etiqueta: 'Sanción', valor: num(p.sancion), ...COLORES.sancion })
   filasDetalle('actividad', 'Actividades', p.actividades, p.detalleActividades).forEach(f => filas.push({ ...f, ...COLORES.actividad }))
   filasDetalle('prestamo', 'Cuotas de préstamo', p.prestamo, p.detalleCuotasPrestamo).forEach(f => filas.push({ ...f, ...COLORES.prestamo }))
+  if (num(p.ahorroAdicional) > 0) filas.push({ clave: 'adicional', etiqueta: 'Ahorro adicional', valor: num(p.ahorroAdicional), ...COLORES.cuota })
+  // Lo que pagó de más y se abonó a sus cuotas siguientes, una por renglón
+  ;(Array.isArray(p.abonosSiguientes) ? p.abonosSiguientes : []).forEach((a, i) => {
+    if (num(a?.valor) > 0) filas.push({ clave: `siguiente-${i}`, etiqueta: `Abono a ${a.periodo || 'la siguiente cuota'}`, valor: num(a.valor), ...COLORES.cuota })
+  })
   if (num(p.impuesto4x1000) > 0) filas.push({ clave: '4x1000', etiqueta: '4×1000 (transferencia)', valor: num(p.impuesto4x1000), ...COLORES.impuesto })
   return filas
 })
 
 const abonos = computed(() => Array.isArray(props.pago.abonos) ? props.pago.abonos : [])
+const totalAbonado = computed(() => abonos.value.reduce((suma, a) => suma + num(a.total), 0))
 </script>

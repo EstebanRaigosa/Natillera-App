@@ -107,13 +107,53 @@
                   <dt class="min-w-0 text-[15px]">− Préstamos y actividades</dt>
                   <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums">−${{ formatMoney(totalDescontado) }}</dd>
                 </div>
+                <!--
+                  Con entregas, el total del cierre queda como subtotal y lo grande pasa a ser
+                  lo que falta: es la plata que todavía tiene que salir. Al desmarcar una
+                  entrega vuelve a sumar sola, porque todo sale de entregasPorSocio.
+                -->
+                <template v-if="sociosEntregados.length > 0 || total4x1000 > 0">
+                  <div class="mt-2 flex min-h-[40px] items-center justify-between gap-3 border-t border-borde pt-2">
+                    <dt class="text-[15px] font-bold text-texto-fuerte">= Total del cierre</dt>
+                    <dd class="font-display text-[15px] font-bold tabular-nums text-texto-fuerte">${{ formatMoney(totalCierreGeneral) }}</dd>
+                  </div>
+                  <!-- Lo que cobra el banco por transferir: la caja necesita tenerlo además del cierre -->
+                  <div v-if="total4x1000 > 0" class="flex min-h-[44px] items-center justify-between gap-3 py-1">
+                    <dt class="min-w-0">
+                      <span class="block text-[15px] text-texto-medio">+ 4×1000</span>
+                      <span class="block text-xs text-texto-suave">{{ detalle4x1000 }}</span>
+                    </dt>
+                    <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums text-texto-fuerte">+${{ formatMoney(total4x1000) }}</dd>
+                  </div>
+                  <div v-if="sociosEntregados.length > 0" class="flex min-h-[44px] items-center justify-between gap-3 py-1 text-marca-tinta">
+                    <dt class="min-w-0">
+                      <span class="block text-[15px]">− Ya entregado</span>
+                      <span class="block text-xs text-texto-suave">
+                        {{ sociosEntregados.length }} {{ sociosEntregados.length === 1 ? 'socio' : 'socios' }}<template v-if="gmfEntregados > 0"> · incluye ${{ formatMoney(gmfEntregados) }} de 4×1000</template>
+                      </span>
+                    </dt>
+                    <dd class="flex-shrink-0 font-display text-[15px] font-bold tabular-nums">−${{ formatMoney(totalSalido) }}</dd>
+                  </div>
+                </template>
                 <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t-2 border-texto-fuerte pt-3 lg:block">
-                  <dt class="text-sm font-extrabold text-texto-fuerte">= Total a entregar</dt>
+                  <dt class="text-sm font-extrabold text-texto-fuerte">= {{ sociosEntregados.length > 0 ? 'Falta por entregar' : (total4x1000 > 0 ? 'Hay que tener para entregar' : 'Total a entregar') }}</dt>
                   <dd class="font-display text-[26px] font-black leading-tight tabular-nums text-marca-tinta lg:mt-0.5 lg:text-4xl">
-                    ${{ formatMoney(totalCierreGeneral) }}
+                    ${{ formatMoney(faltaPorEntregar) }}
                   </dd>
                 </div>
               </dl>
+              <!-- Opción del cierre: si se entrega por transferencia, el banco cobra el 4×1000 -->
+              <label class="mt-3 flex min-h-[48px] cursor-pointer touch-manipulation items-center gap-3 rounded-xl border border-borde px-3 py-2">
+                <input
+                  v-model="con4x1000"
+                  type="checkbox"
+                  class="h-5 w-5 flex-shrink-0 rounded border-borde-fuerte text-marca-tinta focus:ring-[#1B5E37]"
+                />
+                <span class="min-w-0 flex-1 text-sm font-semibold text-texto-medio">
+                  Sumar el 4×1000
+                  <span class="block text-xs font-normal text-texto-suave">Para entregar por transferencia</span>
+                </span>
+              </label>
               <button
                 v-if="hayDesgloseUtilidades"
                 type="button"
@@ -124,6 +164,26 @@
                 Ver detalle de utilidades
               </button>
             </section>
+
+            <!-- Avance de la entrega: cuánto ya salió de la caja y a cuántos falta -->
+            <button
+              v-if="totalSociosQueReciben > 0"
+              type="button"
+              class="block w-full touch-manipulation rounded-2xl border border-borde/80 bg-superficie-tarjeta p-4 text-left shadow-sm hover:border-[#1B5E37]/40 oscuro:hover:border-marca-tinta/40"
+              @click="irASocios(sociosPorEntregar.length > 0 ? 'por_entregar' : 'entregados')"
+            >
+              <span class="flex items-baseline justify-between gap-3">
+                <span class="font-display text-[15px] font-extrabold text-texto-fuerte">Entregados</span>
+                <span class="text-sm font-bold tabular-nums text-texto-medio">{{ sociosEntregados.length }} de {{ totalSociosQueReciben }}</span>
+              </span>
+              <span class="mt-2 block h-2 overflow-hidden rounded-full bg-superficie-hundida" aria-hidden="true">
+                <span class="block h-full rounded-full bg-[#1B5E37] transition-[width] duration-300 oscuro:bg-marca-tinta" :style="{ width: porcentajeEntregado + '%' }" />
+              </span>
+              <span class="mt-2 flex items-baseline justify-between gap-3 text-xs">
+                <span class="tabular-nums text-marca-tinta">${{ formatMoney(totalSalido) }} entregados</span>
+                <span class="tabular-nums text-texto-suave">Faltan ${{ formatMoney(faltaPorEntregar) }}</span>
+              </span>
+            </button>
 
             <!--
               Solo móvil: con la cuenta abierta, la lista queda fuera de la pantalla y nada
@@ -187,7 +247,7 @@
               <span class="text-sm font-bold text-texto-suave tabular-nums">{{ datosCierre.length }}</span>
             </h2>
             <div id="titulo-socios-cierre" class="scroll-mt-3 overflow-hidden rounded-2xl border border-borde/80 bg-superficie-tarjeta shadow-sm">
-              <div class="space-y-3 border-b border-borde-suave p-3 sm:p-4 lg:flex lg:items-center lg:gap-4 lg:space-y-0">
+              <div class="space-y-3 border-b border-borde-suave p-3 sm:p-4 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-3 lg:space-y-0">
                 <h2 class="hidden flex-1 font-display text-lg font-extrabold text-texto-fuerte lg:block">
                   Socios · {{ datosCierre.length }}
                 </h2>
@@ -203,7 +263,7 @@
                     class="min-w-0 flex-1 border-none bg-transparent px-2 py-2.5 text-base text-texto-fuerte placeholder-texto-tenue outline-none focus:ring-0 lg:text-sm"
                   />
                 </div>
-                <div class="flex flex-wrap gap-1.5 lg:flex-nowrap" role="group" aria-label="Filtrar socios">
+                <div class="flex flex-wrap gap-1.5 lg:basis-full" role="group" aria-label="Filtrar socios">
                   <button
                     v-for="filtro in filtrosSocios"
                     :key="filtro.valor"
@@ -221,10 +281,15 @@
               </div>
 
               <!-- Escritorio: tabla -->
-              <table class="hidden w-full border-collapse text-sm lg:table">
+              <!--
+                Anchos fijos (table-fixed): la tabla nunca pasa del ancho de la tarjeta. El
+                nombre se recorta con «…» y el sello baja a su propia línea dentro de la celda.
+              -->
+              <div class="hidden lg:block">
+              <table class="w-full table-fixed border-collapse text-sm">
                 <thead>
                   <tr class="bg-superficie-suave text-[11px] font-bold uppercase tracking-wider text-texto-suave">
-                    <th class="w-12 px-3 py-2.5 text-center">
+                    <th class="w-11 px-2 py-2.5 text-center">
                       <input
                         v-model="todosSeleccionadosPdf"
                         type="checkbox"
@@ -233,11 +298,11 @@
                       />
                     </th>
                     <th class="px-3 py-2.5 text-left">Socio</th>
-                    <th class="px-3 py-2.5 text-right">Ahorro</th>
-                    <th class="px-3 py-2.5 text-right">+ Utilidades</th>
-                    <th class="px-3 py-2.5 text-right">− Descuentos</th>
-                    <th class="px-3 py-2.5 text-right">= A entregar</th>
-                    <th class="w-12 px-2 py-2.5"><span class="sr-only">Detalle</span></th>
+                    <th class="w-[16%] px-2 py-2.5 text-right">Ahorro</th>
+                    <th class="w-[16%] px-2 py-2.5 text-right">+ Utilidades</th>
+                    <th class="w-[15%] px-2 py-2.5 text-right">− Descuentos</th>
+                    <th class="w-[19%] px-3 py-2.5 text-right">= A entregar</th>
+                    <th class="hidden w-12 px-2 py-2.5 xl:table-cell"><span class="sr-only">Detalle</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -247,7 +312,7 @@
                     class="cursor-pointer border-t border-borde-suave hover:bg-[#f6fbf7] oscuro:hover:bg-superficie-suave"
                     @click="abrirSocio(dato)"
                   >
-                    <td class="px-3 py-2 text-center" @click.stop>
+                    <td class="px-2 py-2 text-center" @click.stop>
                       <input
                         v-model="sociosSeleccionadosPdf"
                         type="checkbox"
@@ -265,23 +330,35 @@
                           ]"
                         >{{ inicialesSocio(dato) }}</span>
                         <span class="min-w-0">
-                          <span class="block max-w-[220px] truncate font-bold text-texto-fuerte" :title="dato.socio?.nombre">{{ dato.socio?.nombre || 'Socio' }}</span>
+                          <span class="block truncate font-bold text-texto-fuerte" :title="dato.socio?.nombre">{{ dato.socio?.nombre || 'Socio' }}</span>
                           <span v-if="dato.socio?.telefono" class="block truncate text-xs text-texto-suave">{{ dato.socio.telefono }}</span>
                         </span>
                       </div>
                     </td>
-                    <td class="px-3 py-2 text-right tabular-nums text-texto-secundario">${{ formatMoney(dato.ahorro) }}</td>
-                    <td class="px-3 py-2 text-right tabular-nums text-texto-secundario">${{ formatMoney(dato.utilidades) }}</td>
-                    <td class="px-3 py-2 text-right tabular-nums" :class="dato.descuentos > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
+                    <td class="px-2 py-2 text-right tabular-nums text-texto-secundario">${{ formatMoney(dato.ahorro) }}</td>
+                    <td class="px-2 py-2 text-right tabular-nums text-texto-secundario">${{ formatMoney(dato.utilidades) }}</td>
+                    <td class="px-2 py-2 text-right tabular-nums" :class="dato.descuentos > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
                       {{ dato.descuentos > 0 ? `−$${formatMoney(dato.descuentos)}` : '—' }}
                     </td>
                     <td class="px-3 py-2 text-right">
-                      <span class="block font-display font-extrabold tabular-nums" :class="dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta'">
+                      <span class="block font-display font-extrabold tabular-nums" :class="[dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta', entregaDe(dato) ? 'valor-entregado' : '']">
                         ${{ formatMoney(Math.abs(dato.totalFinal)) }}
                       </span>
                       <span v-if="dato.totalFinal < 0" class="block text-[11px] font-bold text-orange-700 oscuro:text-orange-300">Debe</span>
+                      <div v-if="entregaDe(dato) || recibeAlgo(dato)" class="mt-1.5 flex flex-col items-end">
+                        <EntregaCierreSello
+                          :entrega="entregaDe(dato)"
+                          :puede-entregar="recibeAlgo(dato)"
+                          :nombre="dato.socio?.nombre || 'socio'"
+                          compacto
+                          @abrir="abrirEntrega(dato)"
+                        />
+                        <span v-if="diferenciaEntrega(dato)" class="mt-0.5 text-right text-[11px] leading-tight font-bold text-orange-700 oscuro:text-orange-300">
+                          Se entregaron ${{ formatMoney(entregaDe(dato).valor) }}
+                        </span>
+                      </div>
                     </td>
-                    <td class="px-2 py-2">
+                    <td class="hidden px-2 py-2 xl:table-cell">
                       <button
                         type="button"
                         class="flex h-11 w-11 items-center justify-center rounded-full text-texto-tenue hover:bg-superficie-hundida hover:text-texto-medio"
@@ -295,11 +372,12 @@
                 </tbody>
                 <!-- Siempre de todos, aunque haya filtro: es la misma cuenta del resumen -->
                 <tfoot>
-                  <tr class="border-t-2 border-texto-fuerte font-extrabold text-texto-fuerte">
+                  <!-- Totales un punto más chicos hasta xl: con anchos fijos, las cifras grandes no caben a 1024 px -->
+                  <tr class="border-t-2 border-texto-fuerte text-[13px] font-extrabold text-texto-fuerte xl:text-sm">
                     <td colspan="2" class="px-3 py-3">Total de los {{ datosCierre.length }} socios</td>
-                    <td class="px-3 py-3 text-right tabular-nums">${{ formatMoney(totalAhorros) }}</td>
-                    <td class="px-3 py-3 text-right tabular-nums">${{ formatMoney(utilidadesCierre?.neto || 0) }}</td>
-                    <td class="px-3 py-3 text-right tabular-nums" :class="totalDescontado > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
+                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(totalAhorros) }}</td>
+                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(utilidadesCierre?.neto || 0) }}</td>
+                    <td class="px-2 py-3 text-right tabular-nums" :class="totalDescontado > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
                       {{ totalDescontado > 0 ? `−$${formatMoney(totalDescontado)}` : '—' }}
                       <!-- Lo que no alcanzó a cruzarse no resta del total: se cobra aparte -->
                       <span v-if="totalPorCobrar > 0" class="block text-[11px] font-bold text-orange-700 oscuro:text-orange-300">
@@ -308,11 +386,14 @@
                     </td>
                     <td class="px-3 py-3 text-right font-display text-base font-black tabular-nums text-marca-tinta">
                       ${{ formatMoney(totalCierreGeneral) }}
+                      <span class="block font-sans text-[11px] font-bold text-texto-medio">{{ sociosEntregados.length }} de {{ totalSociosQueReciben }} entregados</span>
+                      <span v-if="sociosEntregados.length > 0" class="block font-sans text-[11px] font-bold text-texto-medio">Faltan ${{ formatMoney(faltaPorEntregar) }}</span>
                     </td>
-                    <td></td>
+                    <td class="hidden xl:table-cell"></td>
                   </tr>
                 </tfoot>
               </table>
+              </div>
 
               <!-- Móvil: lista de filas tocables; el detalle y las acciones van en el modal -->
               <ul class="divide-y divide-borde-suave lg:hidden">
@@ -339,15 +420,27 @@
                       <span v-if="dato.descuentos > 0" class="block whitespace-nowrap text-xs font-bold tabular-nums text-red-700 oscuro:text-red-300">− Descuentos ${{ formatMoney(dato.descuentos) }}</span>
                     </span>
                     <span class="flex flex-shrink-0 flex-col items-end">
-                      <span class="font-display text-[15px] font-extrabold tabular-nums" :class="dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta'">
+                      <span class="font-display text-[15px] font-extrabold tabular-nums" :class="[dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta', entregaDe(dato) ? 'valor-entregado' : '']">
                         ${{ formatMoney(Math.abs(dato.totalFinal)) }}
                       </span>
                       <span class="text-[11px] font-bold" :class="dato.totalFinal < 0 ? 'text-orange-700 oscuro:text-orange-300' : 'text-marca-tinta'">
-                        {{ dato.totalFinal < 0 ? 'Debe' : 'Recibe' }}
+                        {{ dato.totalFinal < 0 ? 'Debe' : (entregaDe(dato) ? 'Recibió' : 'Recibe') }}
                       </span>
                     </span>
                     <ChevronRightIcon class="h-4 w-4 flex-shrink-0 text-gray-300 oscuro:text-texto-tenue" />
                   </button>
+                  <!-- Fuera del botón del socio: un botón dentro de otro no es válido y en iOS se come el toque -->
+                  <div v-if="entregaDe(dato) || recibeAlgo(dato)" class="flex items-center justify-end gap-3 pb-3 pl-[3.875rem] pr-3.5">
+                    <span v-if="diferenciaEntrega(dato)" class="min-w-0 text-[11px] font-bold leading-tight text-orange-700 oscuro:text-orange-300">
+                      Se entregaron ${{ formatMoney(entregaDe(dato).valor) }}; ahora da ${{ formatMoney(dato.totalFinal) }}
+                    </span>
+                    <EntregaCierreSello
+                      :entrega="entregaDe(dato)"
+                      :puede-entregar="recibeAlgo(dato)"
+                      :nombre="dato.socio?.nombre || 'socio'"
+                      @abrir="abrirEntrega(dato)"
+                    />
+                  </div>
                 </li>
               </ul>
 
@@ -429,6 +522,18 @@
       @whatsapp="comprobanteAbierto = socioAbierto"
     />
 
+    <EntregaCierreModal
+      :show="!!entregaAbierta"
+      :nombre="entregaAbierta?.socio?.nombre || 'Socio'"
+      :valor="Math.round(parseFloat(entregaAbierta?.totalFinal) || 0)"
+      :entrega="entregaAbierta ? entregaDe(entregaAbierta) : null"
+      :guardando="guardandoEntrega"
+      :con4x1000="con4x1000"
+      @close="entregaAbierta = null"
+      @entregar="registrarEntrega"
+      @anular="anularEntrega"
+    />
+
     <ComprobanteCierrePreviewModal
       :show="!!comprobanteAbierto"
       :dato="comprobanteAbierto"
@@ -456,7 +561,7 @@
 
 <script setup>
 import { cargarXlsx, guardarLibroXlsx, precargarXlsxEnIos, xlsxListo } from '../../utils/exportarXlsx'
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 // xlsx-js-style (~600 KB) se carga de forma diferida solo al exportar: evita inflar
 // el chunk de la vista y rompe el ciclo de chunks xlsx<->vendor (error TDZ en runtime).
@@ -475,6 +580,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CheckCircleIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
   MagnifyingGlassIcon,
@@ -489,6 +595,10 @@ import DesgloseUtilidadesModal from '../../components/DesgloseUtilidadesModal.vu
 import SocioCierreModal from '../../components/cierre/SocioCierreModal.vue'
 import ExportarCierreModal from '../../components/cierre/ExportarCierreModal.vue'
 import ComprobanteCierrePreviewModal from '../../components/cierre/ComprobanteCierrePreviewModal.vue'
+import EntregaCierreModal from '../../components/cierre/EntregaCierreModal.vue'
+import EntregaCierreSello from '../../components/cierre/EntregaCierreSello.vue'
+import { calcular4x1000 } from '../../composables/usePagoCuotaCompleto'
+import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../../composables/useAuditoria'
 import { useHuecoBarraInferior } from '../../composables/useHuecoBarraInferior'
 import { guardarFotoGanancias } from '../../composables/usePortalGanancias'
 import { calcularCierreNatillera, getModoDistribucion, TIPOS_UTILIDAD as TIPOS_UTILIDAD_CIERRE } from '../../composables/useCierreNatillera'
@@ -555,6 +665,146 @@ const todosSeleccionadosPdf = computed({
   }
 })
 
+/*
+ * Entrega del cierre a cada socio (tabla entregas_cierre, migración 075). Cada entrega es
+ * un egreso de caja; se puede desmarcar, y eso borra el egreso. Se marca de a uno porque
+ * en la práctica la plata se entrega a lo largo de varios días.
+ */
+const entregasPorSocio = ref({})
+const entregaAbierta = ref(null)
+const guardandoEntrega = ref(false)
+const auditoria = useAuditoria()
+
+async function cargarEntregas() {
+  const { data, error } = await supabase
+    .from('entregas_cierre')
+    .select('id, socio_natillera_id, movimiento_id, valor, valor_4x1000, forma_pago, fecha')
+    .eq('natillera_id', natilleraId.value)
+  if (error) {
+    console.warn('No se pudieron cargar las entregas del cierre:', error)
+    return
+  }
+  entregasPorSocio.value = Object.fromEntries((data || []).map(e => [e.socio_natillera_id, e]))
+}
+
+const entregaDe = dato => entregasPorSocio.value[dato?.socioNatillera?.id] || null
+// Solo se entrega a quien recibe algo: quien debe o queda en cero no tiene nada que llevarse
+const recibeAlgo = dato => (parseFloat(dato?.totalFinal) || 0) > 0
+
+const sociosPorEntregar = computed(() => datosCierre.value.filter(d => recibeAlgo(d) && !entregaDe(d)))
+const sociosEntregados = computed(() => datosCierre.value.filter(d => entregaDe(d)))
+const totalEntregado = computed(() => sociosEntregados.value.reduce((s, d) => s + (parseFloat(entregaDe(d).valor) || 0), 0))
+/*
+ * 4×1000 de la entrega. Lo ya entregado cuenta lo que de verdad se pagó (en efectivo, nada);
+ * lo pendiente se estima como si fuera por transferencia, solo si la opción está marcada.
+ * La opción es de esta pantalla y se recuerda en el navegador: lo que cuenta para la caja
+ * es lo que se guardó en cada entrega.
+ */
+const clave4x1000 = () => `cierre-4x1000:${natilleraId.value}`
+const con4x1000 = ref(false)
+try { con4x1000.value = localStorage.getItem(clave4x1000()) === '1' } catch { /* sin storage: arranca apagada */ }
+watch(con4x1000, v => {
+  try { localStorage.setItem(clave4x1000(), v ? '1' : '0') } catch { /* sin storage */ }
+})
+
+const gmfEntregados = computed(() => sociosEntregados.value.reduce((s, d) => s + (parseFloat(entregaDe(d).valor_4x1000) || 0), 0))
+const gmfPendientes = computed(() => (con4x1000.value
+  ? sociosPorEntregar.value.reduce((s, d) => s + calcular4x1000(parseFloat(d.totalFinal) || 0), 0)
+  : 0))
+const total4x1000 = computed(() => gmfEntregados.value + gmfPendientes.value)
+const detalle4x1000 = computed(() => {
+  const partes = []
+  if (gmfEntregados.value > 0) partes.push(`$${formatMoney(gmfEntregados.value)} ya pagado`)
+  if (gmfPendientes.value > 0) partes.push(`$${formatMoney(gmfPendientes.value)} de ${sociosPorEntregar.value.length} por entregar`)
+  return partes.join(' · ')
+})
+// Lo que salió de la caja: lo de los socios más el 4×1000 de sus transferencias
+const totalSalido = computed(() => totalEntregado.value + gmfEntregados.value)
+// Lo que todavía tiene que salir. Sin entregas ni 4×1000 es el total del cierre.
+const faltaPorEntregar = computed(() => Math.max(0, totalCierreGeneral.value + total4x1000.value - totalSalido.value))
+const totalSociosQueReciben = computed(() => datosCierre.value.filter(d => recibeAlgo(d) || entregaDe(d)).length)
+const porcentajeEntregado = computed(() => {
+  const necesario = totalSalido.value + faltaPorEntregar.value
+  if (!necesario) return 0
+  return Math.min(100, Math.round((totalSalido.value / necesario) * 100))
+})
+
+/*
+ * Si el cierre se recalculó después de entregar (entró un pago, se corrigió algo), lo
+ * entregado ya no coincide con lo que da hoy. No se toca solo: se avisa, y quien
+ * administra decide si desmarca y vuelve a entregar.
+ */
+const diferenciaEntrega = dato => {
+  const e = entregaDe(dato)
+  if (!e) return 0
+  return Math.round((parseFloat(dato.totalFinal) || 0) - (parseFloat(e.valor) || 0))
+}
+
+function abrirEntrega(dato) {
+  if (!entregaDe(dato) && !recibeAlgo(dato)) return
+  entregaAbierta.value = dato
+}
+
+async function registrarEntrega({ formaPago, fecha, valor4x1000 = 0 }) {
+  const dato = entregaAbierta.value
+  if (!dato || guardandoEntrega.value) return
+  guardandoEntrega.value = true
+  try {
+    const valor = Math.round(parseFloat(dato.totalFinal) || 0)
+    const { data, error } = await supabase.rpc('registrar_entrega_cierre', {
+      p_socio_natillera_id: dato.socioNatillera.id,
+      p_valor: valor,
+      p_forma_pago: formaPago,
+      p_fecha: fecha,
+      p_valor_4x1000: valor4x1000
+    })
+    if (error) throw error
+    entregasPorSocio.value = { ...entregasPorSocio.value, [data.socio_natillera_id]: data }
+    registrarAuditoriaEnSegundoPlano(auditoria.registrarCreacion(
+      'movimientos_fondo',
+      data.movimiento_id,
+      `Entrega de cierre a ${dato.socio?.nombre || 'socio'}: $${formatMoney(valor)} en ${formaPago}${valor4x1000 > 0 ? ` + $${formatMoney(valor4x1000)} de 4×1000` : ''}`,
+      data,
+      natilleraId.value
+    ))
+    notificationStore.exito(`$${formatMoney(valor)} a ${dato.socio?.nombre || 'el socio'}`, 'Entrega registrada')
+    entregaAbierta.value = null
+  } catch (e) {
+    console.error('Error registrando la entrega del cierre:', e)
+    notificationStore.critica(e.message || 'Error desconocido', 'No se pudo registrar la entrega')
+  } finally {
+    guardandoEntrega.value = false
+  }
+}
+
+async function anularEntrega() {
+  const dato = entregaAbierta.value
+  const entrega = entregaDe(dato)
+  if (!entrega || guardandoEntrega.value) return
+  guardandoEntrega.value = true
+  try {
+    const { error } = await supabase.rpc('anular_entrega_cierre', { p_entrega_id: entrega.id })
+    if (error) throw error
+    const resto = { ...entregasPorSocio.value }
+    delete resto[entrega.socio_natillera_id]
+    entregasPorSocio.value = resto
+    registrarAuditoriaEnSegundoPlano(auditoria.registrarEliminacion(
+      'movimientos_fondo',
+      entrega.movimiento_id,
+      `Se desmarcó la entrega de cierre de ${dato.socio?.nombre || 'socio'} ($${formatMoney(entrega.valor)})`,
+      entrega,
+      natilleraId.value
+    ))
+    notificationStore.exito(`${dato.socio?.nombre || 'El socio'} vuelve a quedar por entregar`, 'Entrega desmarcada')
+    entregaAbierta.value = null
+  } catch (e) {
+    console.error('Error desmarcando la entrega del cierre:', e)
+    notificationStore.critica(e.message || 'Error desconocido', 'No se pudo desmarcar')
+  } finally {
+    guardandoEntrega.value = false
+  }
+}
+
 const datosCierreFiltrados = computed(() => {
   let list = [...datosCierre.value]
   list.sort((a, b) => {
@@ -568,6 +818,8 @@ const datosCierreFiltrados = computed(() => {
   }
   if (filtroSocios.value === 'deben') list = list.filter(d => (parseFloat(d.totalFinal) || 0) < 0)
   if (filtroSocios.value === 'prestamo') list = list.filter(d => (parseFloat(d.descuentos) || 0) > 0)
+  if (filtroSocios.value === 'por_entregar') list = list.filter(d => recibeAlgo(d) && !entregaDe(d))
+  if (filtroSocios.value === 'entregados') list = list.filter(d => entregaDe(d))
   return list
 })
 
@@ -700,6 +952,8 @@ const filtrosSocios = computed(() => {
     { valor: 'prestamo', etiqueta: `Con descuentos · ${conPrestamo}` }
   ]
   if (sociosQueDeben.value > 0) filtros.push({ valor: 'deben', etiqueta: `Deben · ${sociosQueDeben.value}` })
+  filtros.push({ valor: 'por_entregar', etiqueta: `Por entregar · ${sociosPorEntregar.value.length}` })
+  if (sociosEntregados.value.length > 0) filtros.push({ valor: 'entregados', etiqueta: `Entregados · ${sociosEntregados.value.length}` })
   return filtros
 })
 
@@ -916,6 +1170,7 @@ async function exportarCierreAExcel() {
 
     XLSX.utils.book_append_sheet(wb, ws, 'Cierre de Natillera')
 
+    construirHojaResumenUtilidades(wb)
     construirHojaUtilidadesPorSocio(wb, datosOrdenados)
 
     const nombreArchivo = `Cierre_Natillera_${(natillera.value?.nombre || 'Natillera').replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`
@@ -1068,6 +1323,207 @@ function construirHojaUtilidadesPorSocio(wb, datosOrdenados) {
   ws['!cols'] = cols
 
   XLSX.utils.book_append_sheet(wb, ws, 'Aportes y Utilidades')
+}
+
+/**
+ * Hoja «Resumen de utilidades»: cada concepto totalizado y todo lo que se descuenta, en el
+ * orden en que pasa la plata —lo que se generó, lo que se aparta para administración, lo
+ * que se cruza con deudas de los socios— hasta llegar al total a entregar de la primera
+ * hoja. Así quien revisa el cierre ve de dónde sale cada peso sin sumar a mano.
+ */
+function construirHojaResumenUtilidades(wb) {
+  if (datosCierre.value.length === 0) return
+
+  const configCierre = natillera.value?.config_cierre || {}
+  const porTipo = utilidadesCierre.value?.porTipo || {}
+  const admin = administracionCierre.value || {}
+  const num = v => parseFloat(v) || 0
+
+  // Lo repartido por concepto ya viene neto de administración en cada socio: la diferencia
+  // con lo generado es lo que la administración le tomó a ese concepto.
+  const repartidoPorTipo = {}
+  datosCierre.value.forEach(d => {
+    TIPOS_UTILIDAD_CIERRE.forEach(tipo => {
+      repartidoPorTipo[tipo] = (repartidoPorTipo[tipo] || 0) + num(d.utilidadesPorConcepto?.[tipo])
+    })
+  })
+  const conceptos = TIPOS_UTILIDAD_CIERRE
+    .filter(tipo => Math.round(num(porTipo[tipo])) !== 0 || Math.round(repartidoPorTipo[tipo] || 0) !== 0)
+    .map(tipo => {
+      const generado = num(porTipo[tipo])
+      const repartido = Math.round((repartidoPorTipo[tipo] || 0) * 100) / 100
+      return {
+        label: LABELS_UTILIDAD_CIERRE[tipo] || tipo,
+        reparto: getModoDistribucion(configCierre, tipo) === 'proporcional' ? 'Proporcional' : 'Equitativa',
+        generado,
+        administracion: Math.round((generado - repartido) * 100) / 100,
+        repartido
+      }
+    })
+  const totalGenerado = conceptos.reduce((s, c) => s + c.generado, 0)
+  const totalAdminUtilidades = conceptos.reduce((s, c) => s + c.administracion, 0)
+  const totalRepartido = conceptos.reduce((s, c) => s + c.repartido, 0)
+
+  const descuentoPor = clave => {
+    const conDescuento = datosCierre.value.filter(d => num(d.descuentosDesglose?.[clave]) > 0)
+    return { socios: conDescuento.length, valor: conDescuento.reduce((s, d) => s + num(d.descuentosDesglose[clave]), 0) }
+  }
+  const prestamos = descuentoPor('prestamosPendientes')
+  const actividades = descuentoPor('actividadesPendientes')
+  const adminDeAhorro = num(admin.deAhorro)
+
+  const filas = []
+  const estilos = []
+  const agregar = (fila, tipo) => { filas.push(fila); estilos.push(tipo); return filas.length - 1 }
+  // Celdas que se muestran como porcentaje y las que llevan fórmula (r → {col: fórmula}):
+  // la fórmula deja ver en Excel cómo sale el número, no solo el resultado.
+  const celdasPorcentaje = new Set()
+  const formulas = {}
+  const filaExcel = r => r + 1
+  const porcentajeDe = (parte, total) => (total ? parte / total : 0)
+
+  agregar([natillera.value?.nombre || 'Natillera'], 'titulo')
+  agregar(['Resumen de utilidades'], 'subtitulo')
+  agregar(['Exportado:', new Date().toLocaleString('es-CO')], 'nota')
+  agregar([], null)
+
+  agregar(['Utilidades por concepto'], 'seccion')
+  agregar(['Concepto', 'Reparto', 'Generado', 'Administración', 'Se reparte', '% descontado'], 'encabezado')
+  if (conceptos.length === 0) agregar(['Sin utilidades en este ciclo', '', 0, 0, 0], 'dato')
+  conceptos.forEach(c => {
+    const r = agregar([c.label, c.reparto, c.generado, c.administracion ? -c.administracion : 0, c.repartido, porcentajeDe(c.administracion, c.generado)], 'dato')
+    celdasPorcentaje.add(`${r},5`)
+  })
+  const filaTotalConceptos = agregar(['TOTAL', '', totalGenerado, totalAdminUtilidades ? -totalAdminUtilidades : 0, totalRepartido, porcentajeDe(totalAdminUtilidades, totalGenerado)], 'total')
+  celdasPorcentaje.add(`${filaTotalConceptos},5`)
+  agregar([], null)
+
+  /*
+   * De dónde sale la administración. Se calcula sobre la base que diga el reglamento (por
+   * defecto ahorro + utilidades), pero se le cobra toda a las utilidades: por eso, sobre
+   * ellas, pesa mucho más que el porcentaje configurado. Y se reparte entre los conceptos
+   * según lo que cada uno aporta, así que todos pierden el mismo porcentaje.
+   */
+  if (num(admin.monto) > 0) {
+    const sobreTotal = admin.base !== 'utilidades'
+    const ahorroBruto = totalAhorros.value + adminDeAhorro
+    agregar(['Cómo se calcula la administración'], 'seccion')
+    agregar(['Paso', '', 'Valor'], 'encabezado')
+    const rPorcentaje = agregar(['Porcentaje del reglamento', '', num(admin.porcentaje) / 100], 'dato')
+    celdasPorcentaje.add(`${rPorcentaje},2`)
+    let rBase
+    if (sobreTotal) {
+      const rAhorro = agregar(['Ahorro de los socios', '', ahorroBruto], 'dato')
+      const rUtilidades = agregar(['Utilidades generadas', '', totalGenerado], 'dato')
+      rBase = agregar(['Base: ahorro + utilidades', '', ahorroBruto + totalGenerado], 'dato')
+      formulas[rBase] = { 2: `C${filaExcel(rAhorro)}+C${filaExcel(rUtilidades)}` }
+    } else {
+      rBase = agregar(['Base: utilidades generadas', '', totalGenerado], 'dato')
+    }
+    const rMonto = agregar(['Administración = base × porcentaje', '', num(admin.monto)], 'total')
+    formulas[rMonto] = { 2: `ROUND(C${filaExcel(rBase)}*C${filaExcel(rPorcentaje)},0)` }
+    agregar(['Se descuenta de las utilidades', '', num(admin.deUtilidades)], 'dato')
+    if (adminDeAhorro > 0) agregar(['Se descuenta del ahorro (no alcanzaron las utilidades)', '', adminDeAhorro], 'dato')
+    const rPeso = agregar(['Lo que representa sobre las utilidades', '', porcentajeDe(totalAdminUtilidades, totalGenerado)], 'dato')
+    celdasPorcentaje.add(`${rPeso},2`)
+    agregar([sobreTotal
+      ? `Se calcula sobre ahorro + utilidades, pero se cobra solo de las utilidades: por eso cada concepto pierde más del ${admin.porcentaje} %.`
+      : `Se calcula y se cobra sobre las utilidades: cada concepto pierde el ${admin.porcentaje} %.`], 'nota')
+    agregar(['Cada socio paga el porcentaje sobre su propia base; la suma de todos da el total de arriba.'], 'nota')
+    agregar([], null)
+  }
+
+  agregar(['Descuentos a los socios'], 'seccion')
+  agregar(['Concepto', 'Socios', 'Valor'], 'encabezado')
+  const hayDescuentos = prestamos.valor > 0 || actividades.valor > 0 || adminDeAhorro > 0
+  if (!hayDescuentos) agregar(['Sin descuentos', '', 0], 'dato')
+  if (prestamos.valor > 0) agregar(['Saldo de préstamos', prestamos.socios, -prestamos.valor], 'dato')
+  if (actividades.valor > 0) agregar(['Actividades pendientes', actividades.socios, -actividades.valor], 'dato')
+  // Pasa cuando la administración de un socio supera sus utilidades: el faltante sale del ahorro
+  if (adminDeAhorro > 0) agregar(['Administración tomada del ahorro', '', -adminDeAhorro], 'dato')
+  if (hayDescuentos) agregar(['TOTAL', '', -(prestamos.valor + actividades.valor + adminDeAhorro)], 'total')
+  agregar([], null)
+
+  // Misma cuenta que la tarjeta de la pantalla: ahorro + utilidades − descontado = a entregar.
+  // Lo descontado sale por diferencia porque a quien debe más de lo que tiene solo se le
+  // puede descontar hasta cero; el resto queda en «por cobrar».
+  agregar(['Cómo cierra'], 'seccion')
+  agregar(['Concepto', '', 'Valor'], 'encabezado')
+  agregar(['Ahorro de los socios', '', totalAhorros.value + adminDeAhorro], 'dato')
+  if (adminDeAhorro > 0) agregar(['Administración tomada del ahorro', '', -adminDeAhorro], 'dato')
+  agregar(['Utilidades a repartir', '', utilidadesCierre.value?.neto || 0], 'dato')
+  if (totalDescontado.value > 0) agregar(['Descontado por deudas', '', -totalDescontado.value], 'dato')
+  agregar(['TOTAL A ENTREGAR', '', totalCierreGeneral.value], 'total')
+  if (totalPorCobrar.value > 0) {
+    agregar(['Por cobrar (socios que deben más de lo que tienen)', '', totalPorCobrar.value], 'dato')
+  }
+
+  const totalCols = 6
+  const ws = XLSX.utils.aoa_to_sheet(filas)
+  Object.entries(formulas).forEach(([r, porColumna]) => {
+    Object.entries(porColumna).forEach(([c, f]) => {
+      const cell = XLSX.utils.encode_cell({ r: Number(r), c: Number(c) })
+      if (ws[cell]) ws[cell].f = f
+    })
+  })
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filas.length - 1, c: totalCols - 1 } })
+
+  const colorRed = { rgb: 'DC2626' }
+  const colorRedOscuro = { rgb: 'B91C1C' }
+  const bordeSuave = { style: 'thin', color: { rgb: 'E5E7EB' } }
+  const bordeRojo = { style: 'thin', color: colorRedOscuro }
+
+  estilos.forEach((tipo, r) => {
+    if (!tipo) return
+    const fila = filas[r]
+    for (let c = 0; c < totalCols; c++) {
+      const cell = XLSX.utils.encode_cell({ r, c })
+      if (tipo === 'titulo' || tipo === 'subtitulo' || tipo === 'nota' || tipo === 'seccion') {
+        if (c > 0 || !ws[cell]) continue
+        const fuente = {
+          titulo: { bold: true, sz: 14, color: { rgb: '1F2937' } },
+          subtitulo: { sz: 12, color: { rgb: '4B5563' } },
+          nota: { sz: 10, italic: true, color: { rgb: '6B7280' } },
+          seccion: { bold: true, sz: 12, color: { rgb: '1B5E37' } }
+        }[tipo]
+        ws[cell].s = { font: fuente }
+        continue
+      }
+      // Encabezados y datos solo pintan las columnas que la sección usa
+      if (c >= fila.length) continue
+      if (!ws[cell]) ws[cell] = { t: 's', v: '' }
+      const esNumero = typeof fila[c] === 'number'
+      if (tipo === 'encabezado') {
+        ws[cell].s = {
+          fill: { fgColor: colorRed, patternType: 'solid' },
+          font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: { top: bordeRojo, bottom: bordeRojo, left: bordeRojo, right: bordeRojo }
+        }
+        continue
+      }
+      const negativo = esNumero && fila[c] < 0
+      ws[cell].s = tipo === 'total'
+        ? {
+            fill: { fgColor: { rgb: 'FEE2E2' }, patternType: 'solid' },
+            font: { bold: true, sz: 11, color: { rgb: '991B1B' } },
+            alignment: { horizontal: c === 0 ? 'left' : 'right', vertical: 'center' },
+            border: { top: { style: 'medium', color: colorRedOscuro }, bottom: { style: 'medium', color: colorRedOscuro }, left: bordeRojo, right: bordeRojo }
+          }
+        : {
+            fill: { fgColor: { rgb: 'FFFFFF' }, patternType: 'solid' },
+            font: { sz: 10, bold: c === 0, color: negativo ? { rgb: 'DC2626' } : { rgb: '1F2937' } },
+            alignment: { horizontal: c === 0 ? 'left' : (esNumero ? 'right' : 'center'), vertical: 'center' },
+            border: { top: bordeSuave, bottom: bordeSuave, left: bordeSuave, right: bordeSuave }
+          }
+      // La columna «Socios» es un conteo, no plata
+      if (celdasPorcentaje.has(`${r},${c}`)) ws[cell].z = '0.00%'
+      else if (esNumero && !(fila[0] !== 'TOTAL' && c === 1)) ws[cell].z = '#,##0;-#,##0'
+    }
+  })
+
+  ws['!cols'] = [{ wch: 50 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }]
+  XLSX.utils.book_append_sheet(wb, ws, 'Resumen de utilidades')
 }
 
 /*
@@ -1295,7 +1751,7 @@ onMounted(async () => {
   }
 
   inicializando.value = false
-  await calcularDatosCierre()
+  await Promise.all([calcularDatosCierre(), cargarEntregas()])
 
   scrollContainerMain = document.querySelector('main')
   if (scrollContainerMain) {
@@ -1317,6 +1773,19 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/*
+ * Lo ya entregado se tacha suave, como en un recibo: se sigue leyendo cuánto fue, pero
+ * a simple vista se distingue de lo que falta por entregar.
+ */
+.valor-entregado {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: rgb(27 94 55 / 0.45);
+  -webkit-text-decoration-line: line-through;
+  -webkit-text-decoration-color: rgb(27 94 55 / 0.45);
+  opacity: 0.6;
+}
+
 /*
  * Encima de la barra inferior de la app, con 8px de aire. `--hueco-barra-app` es su alto
  * medido en vivo (ya incluye safe-area y lo que la levante la barra de Safari en iOS).

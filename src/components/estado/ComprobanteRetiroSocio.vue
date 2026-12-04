@@ -76,8 +76,10 @@ import TipoComprobante from '../comprobantes/TipoComprobante.vue'
 const props = defineProps({
   /**
    * Datos del retiro: socioNombre, fecha, totalAhorrado, valorFondo (sanción),
-   * porcentajeSancion, valorEntregar (después de la sanción, con las utilidades si se
-   * sumaron), valorUtilidades, valorPrestamo (lo que se cruzó con su préstamo),
+   * porcentajeSancion, valorEntregar (después de la sanción y de las sanciones de mora
+   * que debía, con las utilidades si se sumaron), valorUtilidades,
+   * valorSancionesPendientes (sanciones de mora descontadas), valorPrestamo (lo que se
+   * cruzó con su préstamo),
    * saldoPendientePrestamo y codigoComprobante.
    */
   datos: { type: Object, required: true },
@@ -107,6 +109,9 @@ const renglones = computed(() => {
   }
   if (numero(d.valorFondo) > 0) {
     filas.push({ clave: 'sancion', etiqueta: 'Sanción por retiro', nota: porcentajeTexto.value, valor: numero(d.valorFondo), signo: '− ', color: '#b91c1c' })
+  }
+  if (numero(d.valorSancionesPendientes) > 0) {
+    filas.push({ clave: 'sanciones', etiqueta: 'Sanciones que debía', valor: numero(d.valorSancionesPendientes), signo: '− ', color: '#b91c1c' })
   }
   if (numero(d.valorPrestamo) > 0) {
     filas.push({ clave: 'prestamo', etiqueta: 'Pago a su préstamo', valor: numero(d.valorPrestamo), signo: '− ', color: '#c2410c' })

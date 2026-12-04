@@ -37,7 +37,8 @@ export const CONCEPTOS_MOVIMIENTO = [
   { value: 'traslado', label: 'Traslado', manual: true },
   { value: 'premio_rifa', label: 'Premio de rifa', manual: false, modulo: 'Actividades', ruta: 'actividades' },
   { value: 'recaudo_actividad_liquidada', label: 'Recaudo de actividad', manual: false, modulo: 'Actividades', ruta: 'actividades' },
-  { value: 'liquidacion_salida', label: 'Liquidación por salida', manual: false, modulo: 'Socios', ruta: 'socios' }
+  { value: 'liquidacion_salida', label: 'Liquidación por salida', manual: false, modulo: 'Socios', ruta: 'socios' },
+  { value: 'entrega_cierre', label: 'Entrega de cierre', manual: false, modulo: 'Cierre', ruta: 'cierre' }
 ]
 
 const POR_CONCEPTO = CONCEPTOS_MOVIMIENTO.reduce((acc, c) => {
@@ -57,7 +58,8 @@ export function claseConcepto(concepto) {
     traslado: 'bg-indigo-100 text-indigo-800',
     premio_rifa: 'bg-amber-100 text-amber-800',
     recaudo_actividad_liquidada: 'bg-purple-100 text-purple-800',
-    liquidacion_salida: 'bg-amber-100 text-amber-800'
+    liquidacion_salida: 'bg-amber-100 text-amber-800',
+    entrega_cierre: 'bg-emerald-100 text-emerald-800'
   }
   return mapa[concepto] || 'bg-gray-100 text-gray-700'
 }
@@ -96,6 +98,21 @@ export function esLiquidacionSalida(m) {
   return d.includes('liquidación por salida') || d.includes('liquidacion por salida')
 }
 
+/*
+ * Lo que se le entregó a un socio en el cierre (tabla entregas_cierre, migración 075).
+ * Se crea y se borra solo desde la pantalla del cierre: editarlo aquí descuadraría la
+ * marca de entregado con lo que salió de la caja.
+ */
+export function esEntregaCierre(m) {
+  if (m?.tipo !== 'salida') return false
+  return descripcionDe(m).startsWith('entrega de cierre')
+}
+
+/** Nombre del socio que va en la descripción de la entrega del cierre. */
+export function socioDeEntregaCierre(m) {
+  return (m?.descripcion || '').toString().trim().replace(/^Entrega de cierres*[-–]s*/i, '').trim()
+}
+
 export function esRecaudoActividadLiquidada(m) {
   if (m?.tipo !== 'entrada') return false
   const d = descripcionDe(m)
@@ -104,7 +121,7 @@ export function esRecaudoActividadLiquidada(m) {
 
 /** El movimiento lo generó otro módulo y esta vista no debe poder tocarlo (RF-10). */
 export function esAutomatico(m) {
-  return esPremioRifa(m) || esLiquidacionSalida(m) || esRecaudoActividadLiquidada(m)
+  return esPremioRifa(m) || esLiquidacionSalida(m) || esRecaudoActividadLiquidada(m) || esEntregaCierre(m)
 }
 
 /**
@@ -332,6 +349,7 @@ export function useMovimientosFondo(idNatillera) {
     automaticas.forEach(fila => {
       let concepto = 'premio_rifa'
       if (esLiquidacionSalida(fila)) concepto = 'liquidacion_salida'
+      else if (esEntregaCierre(fila)) concepto = 'entrega_cierre'
       else if (esRecaudoActividadLiquidada(fila)) concepto = 'recaudo_actividad_liquidada'
       const esEntrada = fila.tipo === 'entrada'
       const rastroFila = rastroDe(fila.id)
@@ -345,7 +363,7 @@ export function useMovimientosFondo(idNatillera) {
         signo: esEntrada ? 1 : -1,
         formaPago: normalizarForma(fila.forma_pago),
         descripcion: (fila.descripcion || '').toString().trim(),
-        socio: concepto === 'liquidacion_salida' ? socioDeLiquidacion(fila) : '',
+        socio: concepto === 'liquidacion_salida' ? socioDeLiquidacion(fila) : (concepto === 'entrega_cierre' ? socioDeEntregaCierre(fila) : ''),
         fecha: diaDe(fila.fecha),
         origenEgreso: fila.origen_egreso || null,
         destinoIngreso: fila.destino_ingreso || null,

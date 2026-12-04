@@ -6,6 +6,8 @@ import {
   esPremioRifa,
   esLiquidacionSalida,
   esRecaudoActividadLiquidada,
+  esEntregaCierre,
+  socioDeEntregaCierre,
   emparejarTraslados
 } from './useMovimientosFondo'
 
@@ -466,6 +468,9 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
     const esEntrada = m.tipo === 'entrada'
     let tipo = 'movimiento_egreso'
     let concepto = 'Egreso'
+    // Sigue siendo un egreso para filtros y totales; solo se nombra y se le pone el socio
+    const entregaCierre = !esTraslado && esEntregaCierre(m)
+    if (entregaCierre) concepto = 'Entrega de cierre'
     if (esTraslado) {
       tipo = 'movimiento_traslado'
       concepto = 'Traslado'
@@ -476,7 +481,7 @@ function construirItems(nat, prestamosData, sociosActividadData, movimientosData
     items.push({
       tipo,
       concepto,
-      socio: SOCIO_FONDO,
+      socio: entregaCierre ? (socioDeEntregaCierre(m) || SOCIO_FONDO) : SOCIO_FONDO,
       forma_pago: normalizarForma(m.forma_pago ?? m.Forma_pago),
       monto: esEntrada ? monto : -monto,
       mes: fechaValida ? fechaMov.getMonth() + 1 : undefined,

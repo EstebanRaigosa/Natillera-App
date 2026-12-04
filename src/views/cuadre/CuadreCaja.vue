@@ -2590,10 +2590,13 @@ function buildDetalleItems(nat, prestamosData, sociosActividadData, movimientosD
       montoFinal = -monto
       concepto = 'Egreso'
     }
+    // Entrega del cierre a un socio (migración 075): egreso como cualquiera, con su nombre
+    const entregaCierre = !esTraslado && m.tipo === 'salida' && descRaw.toLowerCase().startsWith('entrega de cierre')
+    if (entregaCierre) concepto = 'Entrega de cierre'
     items.push({
       tipo,
       concepto,
-      socio: SOCIO_FONDO,
+      socio: entregaCierre ? (descRaw.replace(/^Entrega de cierres*[-–]s*/i, '').trim() || SOCIO_FONDO) : SOCIO_FONDO,
       forma_pago: fp,
       monto: montoFinal,
       mes,

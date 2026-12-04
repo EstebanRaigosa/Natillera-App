@@ -2132,6 +2132,14 @@ export const useCuotasStore = defineStore('cuotas', () => {
           if (Array.isArray(options.detalleActividades) && options.detalleActividades.length > 0) insertHistorial.detalle_actividades = options.detalleActividades
           if (options.totalAPagar > 0) insertHistorial.total_a_pagar = options.totalAPagar
           if (Array.isArray(options.detalleCuotasPrestamos) && options.detalleCuotasPrestamos.length > 0) insertHistorial.detalle_cuotas_prestamo = options.detalleCuotasPrestamos
+          // Observaciones y soporte de la consignación (migración 078), por transacción
+          const observaciones = (options.observaciones || '').trim()
+          if (observaciones) insertHistorial.observaciones = observaciones
+          if (options.soporte?.ruta) {
+            insertHistorial.soporte_ruta = options.soporte.ruta
+            insertHistorial.soporte_nombre = options.soporte.nombre || null
+            insertHistorial.soporte_mime = options.soporte.mime || null
+          }
           // Supabase NO lanza excepción en errores de BD (RLS/constraint): los devuelve en { error }.
           // Antes no se revisaba `.error`, por eso los fallos quedaban silenciados. Revisar y reintentar 1 vez.
           let ultimoError = null

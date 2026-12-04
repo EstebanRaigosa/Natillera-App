@@ -1955,6 +1955,15 @@
                   ${{ formatMoney(entregaFinalRetiro) }}
                 </span>
               </div>
+              <template v-if="sancionesPendientesRetiro > 0">
+                <span class="retiro-reparto__sep" aria-hidden="true"></span>
+                <div class="retiro-reparto__col">
+                  <span class="retiro-reparto__label">Paga sanciones</span>
+                  <span class="retiro-reparto__valor retiro-reparto__valor--prestamo tabular-nums">
+                    ${{ formatMoney(sancionesPendientesRetiro) }}
+                  </span>
+                </div>
+              </template>
               <template v-if="pagoPrestamosRetiro > 0">
                 <span class="retiro-reparto__sep" aria-hidden="true"></span>
                 <div class="retiro-reparto__col">
@@ -1997,7 +2006,33 @@
                   + ${{ formatMoney(utilidadesRetiro) }}
                 </span>
               </div>
+              <!--
+                Sanciones de mora que debe: se descuentan siempre y se ven una por una, para
+                que quede claro qué se le está restando y por qué.
+              -->
+              <template v-if="!loadingTotalesDesactivar && sancionesPendientesRetiro > 0">
+                <div class="modal-data-list__row">
+                  <span class="modal-data-list__label">Sanciones que debe</span>
+                  <span class="modal-data-list__value modal-data-list__value--danger tabular-nums">
+                    − ${{ formatMoney(sancionesPendientesRetiro) }}
+                  </span>
+                </div>
+                <div
+                  v-for="s in detalleSancionesRetiro"
+                  :key="s.cuota_id"
+                  class="modal-data-list__row"
+                >
+                  <span class="modal-data-list__label pl-3 text-xs text-texto-suave">Sanción {{ s.periodo }}</span>
+                  <span class="modal-data-list__value tabular-nums text-xs text-texto-suave">${{ formatMoney(s.valor) }}</span>
+                </div>
+              </template>
             </div>
+            <p
+              v-if="!loadingTotalesDesactivar && sancionesPendientesRetiro > 0"
+              class="mt-2 text-[11px] leading-snug text-texto-suave"
+            >
+              Se descuentan del ahorro y quedan pagadas en sus cuotas.
+            </p>
           </section>
 
           <!-- 4. Forma de pago -->
@@ -2684,6 +2719,8 @@ import ModalWrapper from '../../components/ModalWrapper.vue'
 import ComprobanteRetiroSocio from '../../components/estado/ComprobanteRetiroSocio.vue'
 import { calcularCierreNatillera } from '../../composables/useCierreNatillera'
 import { cargarDeudaPrestamosSocio, registrarAbonoPrestamo, revertirAbonoPrestamo } from '../../composables/usePagoPrestamo'
+import { multaGuardada } from '../../utils/calculoSanciones'
+import { formatoPeriodoCuota } from '../../composables/useEstadoSocio'
 import { EVENTO_SOLICITUDES, EVENTO_SOLICITUDES_CAMBIO } from '../../composables/useSolicitudesVinculo'
 import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../../composables/useAuditoria'
 
@@ -2868,12 +2905,15 @@ const socioADesactivar = ref(null)
 const desactivarSancionar = ref(false)
 const desactivarPorcentajeSancion = ref(0)
 const desactivarFormaPago = ref('efectivo') // efectivo | transferencia
-const totalesDesactivar = ref({
+const TOTALES_RETIRO_VACIOS = Object.freeze({
   totalAhorrado: 0,
   totalActividades: 0,
   totalSancionesPagadas: 0,
-  valorRecaudado: 0
+  valorRecaudado: 0,
+  sancionesPendientes: 0,
+  detalleSanciones: []
 })
+const totalesDesactivar = ref({ ...TOTALES_RETIRO_VACIOS })
 const loadingTotalesDesactivar = ref(false)
 const desactivando = ref(false)
 const comprobanteDesactivacion = ref(null)
@@ -4104,9 +4144,28 @@ const sancionUtilidadesRetiro = computed(() =>
   configRetiro.value.sancionSobreUtilidades ? utilidadesSumadasRetiro.value * pctSancionRetiro.value : 0
 )
 const valorFondoDesactivar = computed(() => sancionAhorroRetiro.value + sancionUtilidadesRetiro.value)
-const valorEntregarDesactivar = computed(() =>
+/*
+ * Sanciones de mora que debe: se descuentan siempre, antes de entregarle nada. Si no
+ * alcanza lo que se le devuelve, se descuenta solo lo que alcance (el detalle se recorta
+ * en el mismo orden, de la cuota más vieja a la más nueva).
+ */
+const detalleSancionesRetiro = computed(() => {
+  let disponible = Math.max(0,
+    (totalesDesactivar.value.valorRecaudado || 0) + utilidadesSumadasRetiro.value - valorFondoDesactivar.value)
+  const filas = []
+  for (const d of (totalesDesactivar.value.detalleSanciones || [])) {
+    if (disponible <= 0) break
+    const valor = Math.min(d.valor, disponible)
+    filas.push({ ...d, valor })
+    disponible -= valor
+  }
+  return filas
+})
+const sancionesPendientesRetiro = computed(() => detalleSancionesRetiro.value.reduce((s, d) => s + d.valor, 0))
+const valorEntregarDesactivar = computed(() => Math.max(0,
   (totalesDesactivar.value.valorRecaudado || 0) + utilidadesSumadasRetiro.value - valorFondoDesactivar.value
-)
+    - sancionesPendientesRetiro.value
+))
 
 const saldoPrestamosRetiro = computed(() => prestamosRetiro.value.reduce((s, p) => s + p.saldo, 0))
 const moraPrestamosRetiro = computed(() => prestamosRetiro.value.reduce((s, p) => s + p.mora, 0))
@@ -4119,7 +4178,8 @@ const pagoPrestamosRetiro = computed(() => {
 const saldoPendienteRetiro = computed(() => Math.max(0, deudaPrestamosRetiro.value - pagoPrestamosRetiro.value))
 const entregaFinalRetiro = computed(() => Math.max(0, valorEntregarDesactivar.value - pagoPrestamosRetiro.value))
 const hayRepartoRetiro = computed(() =>
-  (desactivarSancionar.value && valorFondoDesactivar.value > 0) || pagoPrestamosRetiro.value > 0
+  (desactivarSancionar.value && valorFondoDesactivar.value > 0) || pagoPrestamosRetiro.value > 0 ||
+  sancionesPendientesRetiro.value > 0
 )
 
 async function cargarPrestamosRetiro(socioNatilleraId) {
@@ -4168,26 +4228,66 @@ watch(sumarUtilidadesRetiro, (activo) => {
 async function cargarTotalesDesactivar(socioNatilleraId) {
   if (!socioNatilleraId || !id) return
   loadingTotalesDesactivar.value = true
-  totalesDesactivar.value = { totalAhorrado: 0, totalActividades: 0, totalSancionesPagadas: 0, valorRecaudado: 0 }
+  totalesDesactivar.value = { ...TOTALES_RETIRO_VACIOS }
   try {
     const [
-      { data: cuotas },
+      { data: cuotas, error: errCuotas },
       { data: sociosActividad }
     ] = await Promise.all([
-      supabase.from('cuotas').select('estado, valor_pagado, valor_multa, valor_ahorro_adicional').eq('socio_natillera_id', socioNatilleraId),
+      supabase.from('cuotas').select('*').eq('socio_natillera_id', socioNatilleraId),
       supabase.from('socios_actividad').select('valor_pagado').eq('socio_natillera_id', socioNatilleraId)
     ])
-    const pagadas = (cuotas || []).filter(c => c.estado === 'pagada')
-    // El ahorro adicional cuenta en cualquier cuota, pagada o no: es plata del socio
-    const totalAhorrado = pagadas.reduce((sum, c) => sum + (parseFloat(c.valor_pagado || 0) - parseFloat(c.valor_multa || 0)), 0)
-      + (cuotas || []).reduce((sum, c) => sum + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
-    const totalSancionesPagadas = pagadas.reduce((sum, c) => sum + parseFloat(c.valor_multa || 0), 0)
+    if (errCuotas) throw errCuotas
+    const lista = cuotas || []
+    /*
+     * Ahorro: lo abonado a cada cuota, esté pagada o no (un abono a una cuota en mora
+     * también es plata del socio), sin pasar del valor de la cuota. La sanción NO se
+     * resta: se guarda aparte, en valor_pagado_sancion; restarla descontaba dos veces lo
+     * que el socio ya pagó de multas. El tope cubre registros viejos donde valor_pagado
+     * sí traía la multa. El ahorro adicional va aparte y cuenta siempre.
+     */
+    const totalAhorrado = lista.reduce((sum, c) =>
+      sum + Math.min(parseFloat(c.valor_pagado) || 0, parseFloat(c.valor_cuota) || 0)
+        + (parseFloat(c.valor_ahorro_adicional) || 0), 0)
+    const totalSancionesPagadas = lista.reduce((sum, c) => sum + (parseFloat(c.valor_pagado_sancion) || 0), 0)
     const totalActividades = (sociosActividad || []).reduce((sum, sa) => sum + parseFloat(sa.valor_pagado || 0), 0)
-    const valorRecaudado = totalAhorrado
-    totalesDesactivar.value = { totalAhorrado, totalActividades, totalSancionesPagadas, valorRecaudado }
+
+    /*
+     * Sanciones que debe a hoy: se le descuentan del ahorro al retirarlo. Las de cuotas en
+     * mora se recalculan a la fecha (como en el estado de cuenta); las demás usan la multa
+     * guardada. Lo que falta es la multa menos lo ya abonado a ella.
+     */
+    const resultado = await cuotasStore.calcularSancionesTotales(id, lista)
+    const sancionesMap = resultado?.success ? (resultado.sanciones || {}) : {}
+    const detalleSanciones = []
+    lista.forEach(c => {
+      if (c.no_calcular_multa) return
+      const multa = Math.round(sancionesMap[c.id] ?? multaGuardada(c))
+      const pagado = Math.round(parseFloat(c.valor_pagado_sancion) || 0)
+      const falta = Math.max(0, multa - pagado)
+      if (falta <= 0) return
+      detalleSanciones.push({
+        cuota_id: c.id,
+        periodo: formatoPeriodoCuota(c),
+        valor: falta,
+        multa,
+        multa_antes: parseFloat(c.valor_multa) || 0,
+        pagado_antes: pagado
+      })
+    })
+    const sancionesPendientes = detalleSanciones.reduce((s, d) => s + d.valor, 0)
+
+    totalesDesactivar.value = {
+      totalAhorrado,
+      totalActividades,
+      totalSancionesPagadas,
+      valorRecaudado: totalAhorrado,
+      sancionesPendientes,
+      detalleSanciones
+    }
   } catch (e) {
     console.error('Error cargando totales para desactivar:', e)
-    totalesDesactivar.value = { totalAhorrado: 0, totalActividades: 0, totalSancionesPagadas: 0, valorRecaudado: 0 }
+    totalesDesactivar.value = { ...TOTALES_RETIRO_VACIOS }
   } finally {
     loadingTotalesDesactivar.value = false
   }
@@ -4292,8 +4392,10 @@ async function confirmarActivarSocio() {
       const valorUtilidades = parseFloat(comprobante.valor_utilidades) || 0
       // Parte de la sanción cobrada a las utilidades: nunca salió de ese bolsillo
       const sancionUtilidades = parseFloat(comprobante.valor_sancion_utilidades) || 0
+      // Sanciones de mora que se le descontaron (migración 077); 0 en retiros anteriores
+      const sancionesPendientes = parseFloat(comprobante.valor_sanciones_pendientes) || 0
       // `valor_entregar` incluye las utilidades, que salieron en su propio movimiento
-      const totalSalida = valorEntregar - valorUtilidades + valorSancion
+      const totalSalida = valorEntregar - valorUtilidades + valorSancion + sancionesPendientes
       const socioNombre = comprobante.socio_nombre || nombreSocio
 
       if (totalSalida > 0) {
@@ -4374,6 +4476,40 @@ async function confirmarActivarSocio() {
             descripcion: `Reversión reactivación - Sanción por retiro: ${socioNombre}`
           })
           if (errUtil) throw errUtil
+        }
+      }
+
+      /*
+       * Las sanciones de mora que se pagaron con su ahorro vuelven a quedar pendientes: la
+       * liquidación que las pagó se acaba de revertir. Se devuelve cada cuota a como
+       * estaba y se anula la fila de utilidades con una negativa, como la sanción por retiro.
+       */
+      if (sancionesPendientes > 0) {
+        for (const d of (comprobante.detalle_sanciones || [])) {
+          const { error: errCuota } = await supabase.from('cuotas')
+            .update({ valor_multa: d.multa_antes, valor_pagado_sancion: d.pagado_antes })
+            .eq('id', d.cuota_id)
+          if (errCuota) throw errCuota
+        }
+        const { data: utilPend } = await supabase
+          .from('utilidades_clasificadas')
+          .select('id, forma_pago')
+          .eq('natillera_id', natilleraId)
+          .eq('tipo', 'sanciones')
+          .eq('descripcion', `Sanciones pendientes descontadas en el retiro: ${socioNombre}`)
+          .is('fecha_cierre', null)
+          .order('created_at', { ascending: false })
+          .limit(1)
+        if (utilPend?.[0]?.id) {
+          const formaPend = (utilPend[0].forma_pago || 'efectivo').toLowerCase().trim() === 'transferencia' ? 'transferencia' : 'efectivo'
+          const { error: errPend } = await supabase.from('utilidades_clasificadas').insert({
+            natillera_id: natilleraId,
+            tipo: 'sanciones',
+            monto: -sancionesPendientes,
+            forma_pago: formaPend,
+            descripcion: `Reversión reactivación - Sanciones pendientes descontadas en el retiro: ${socioNombre}`
+          })
+          if (errPend) throw errPend
         }
       }
 
@@ -4543,9 +4679,14 @@ async function confirmarDesactivarSocio() {
   const saldoPendientePrestamo = saldoPendienteRetiro.value
   const valorUtilidades = utilidadesSumadasRetiro.value
   const sancionUtilidades = sancionUtilidadesRetiro.value
+  const sancionesPendientes = sancionesPendientesRetiro.value
+  const detalleSanciones = detalleSancionesRetiro.value.map(d => ({ ...d }))
   const detallePrestamos = []
   // Lo que ya se escribió, para deshacerlo si algo posterior falla (no hay transacción).
-  const hecho = { comprobante: false, sancionId: null, salidaId: null, salidaUtilidadesId: null }
+  const hecho = {
+    comprobante: false, sancionId: null, salidaId: null, salidaUtilidadesId: null,
+    sancionesCuotas: [], sancionesPendientesId: null
+  }
   try {
     /*
      * Cruce con los préstamos, lo primero: es lo más delicado y, si falla, el socio sigue
@@ -4595,10 +4736,40 @@ async function confirmarDesactivarSocio() {
       detalle_prestamos: detallePrestamos,
       // Solo si se suman: así un retiro sin utilidades no depende de la migración 072
       ...(valorUtilidades > 0 ? { valor_utilidades: valorUtilidades } : {}),
-      ...(sancionUtilidades > 0 ? { valor_sancion_utilidades: sancionUtilidades } : {})
+      ...(sancionUtilidades > 0 ? { valor_sancion_utilidades: sancionUtilidades } : {}),
+      // Solo si hay: así un retiro sin sanciones pendientes no depende de la migración 077
+      ...(sancionesPendientes > 0
+        ? { valor_sanciones_pendientes: sancionesPendientes, detalle_sanciones: detalleSanciones }
+        : {})
     }, { onConflict: 'socio_natillera_id' })
     if (errComprobante) throw new Error(`No se pudo guardar el comprobante de salida: ${errComprobante.message}`)
     hecho.comprobante = true
+
+    /*
+     * Sanciones de mora que debía: quedan pagadas en sus cuotas con lo que se le descontó.
+     * Es el mismo registro que un pago de sanción (valor_pagado_sancion + fila en
+     * utilidades), así las utilidades y el cuadre las cuentan; la plata no sale de la
+     * caja porque la salida de abajo es el ahorro completo y esta parte vuelve como sanción.
+     */
+    if (sancionesPendientes > 0) {
+      for (const d of detalleSanciones) {
+        const { error: errCuota } = await supabase
+          .from('cuotas')
+          .update({ valor_multa: d.multa, valor_pagado_sancion: d.pagado_antes + d.valor })
+          .eq('id', d.cuota_id)
+        if (errCuota) throw errCuota
+        hecho.sancionesCuotas.push(d)
+      }
+      const { data: filaPend, error: errPend } = await supabase.from('utilidades_clasificadas').insert({
+        natillera_id: natilleraId,
+        tipo: 'sanciones',
+        monto: sancionesPendientes,
+        forma_pago: formaPagoNorm,
+        descripcion: `Sanciones pendientes descontadas en el retiro: ${nombreSocio}`
+      }).select('id').single()
+      if (errPend) throw errPend
+      hecho.sancionesPendientesId = filaPend?.id || null
+    }
 
     // Sanción por retiro → utilidades (con forma de pago para cuadre)
     // Solo la parte del ahorro: la de las utilidades ya está en ese bolsillo
@@ -4615,9 +4786,10 @@ async function confirmarDesactivarSocio() {
       if (error) throw error
       hecho.sancionId = filaSancion?.id || null
     }
-    // Salida en movimientos_fondo: el ahorro completo (lo entregado + la sanción). Las
-    // utilidades van en su propia salida, más abajo, porque salen de otro bolsillo.
-    const totalSalida = valorEntregar - valorUtilidades + valorFondo
+    // Salida en movimientos_fondo: el ahorro completo (lo entregado + la sanción por retiro
+    // + las sanciones pendientes que se le cobraron). Las utilidades van en su propia
+    // salida, más abajo, porque salen de otro bolsillo.
+    const totalSalida = valorEntregar - valorUtilidades + valorFondo + sancionesPendientes
     const salidaUtilidades = valorUtilidades - sancionUtilidades
     if (totalSalida > 0) {
       const descripcionSalida = `Liquidación por salida - ${nombreSocio}`
@@ -4671,6 +4843,7 @@ async function confirmarDesactivarSocio() {
       porcentajeSancion: porcentajeSancionAplicado,
       valorPrestamo: pagoPrestamos,
       valorUtilidades,
+      valorSancionesPendientes: sancionesPendientes,
       saldoPendientePrestamo,
       codigoComprobante
     }
@@ -4691,6 +4864,12 @@ async function confirmarDesactivarSocio() {
       if (hecho.salidaUtilidadesId) await supabase.from('movimientos_fondo').delete().eq('id', hecho.salidaUtilidadesId)
       if (hecho.salidaId) await supabase.from('movimientos_fondo').delete().eq('id', hecho.salidaId)
       if (hecho.sancionId) await supabase.from('utilidades_clasificadas').delete().eq('id', hecho.sancionId)
+      if (hecho.sancionesPendientesId) await supabase.from('utilidades_clasificadas').delete().eq('id', hecho.sancionesPendientesId)
+      for (const d of hecho.sancionesCuotas) {
+        await supabase.from('cuotas')
+          .update({ valor_multa: d.multa_antes, valor_pagado_sancion: d.pagado_antes })
+          .eq('id', d.cuota_id)
+      }
       if (hecho.comprobante) await supabase.from('comprobantes_salida').delete().eq('socio_natillera_id', sn.id)
     } catch (errRev) {
       console.error('No se pudo deshacer el retiro:', errRev)
@@ -5751,7 +5930,8 @@ async function verComprobanteSalida(sn) {
     const valorUtilidadesRow = parseFloat(row.valor_utilidades) || 0
     // La base de la sanción es el ahorro, más las utilidades si la sanción también las tocó
     const sobreUtilidades = (parseFloat(row.valor_sancion_utilidades) || 0) > 0
-    const baseRecaudada = valorFondoRow + valorEntregarRow - (sobreUtilidades ? 0 : valorUtilidadesRow)
+    const sancionesPendientesRow = parseFloat(row.valor_sanciones_pendientes) || 0
+    const baseRecaudada = valorFondoRow + valorEntregarRow + sancionesPendientesRow - (sobreUtilidades ? 0 : valorUtilidadesRow)
     const porcentajeDerivado = baseRecaudada > 0 ? (valorFondoRow / baseRecaudada) * 100 : 0
     comprobanteDesactivacion.value = {
       socioNombre: row.socio_nombre || sn.socio?.nombre || 'Socio',
@@ -5763,6 +5943,7 @@ async function verComprobanteSalida(sn) {
       porcentajeSancion: porcentajeDerivado,
       valorPrestamo: parseFloat(row.valor_prestamo) || 0,
       valorUtilidades: valorUtilidadesRow,
+      valorSancionesPendientes: sancionesPendientesRow,
       saldoPendientePrestamo: (row.detalle_prestamos || []).reduce((s, d) => s + (Number(d.saldo_restante) || 0), 0),
       codigoComprobante: row.codigo_comprobante
     }
