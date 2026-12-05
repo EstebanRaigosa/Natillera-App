@@ -5,7 +5,6 @@
  */
 import { supabase } from '../lib/supabase'
 import { calcularUtilidadesReales } from './useUtilidadesReales'
-import { gananciasSinAdministracion } from '../utils/gananciasPortal'
 
 /**
  * Tipos de utilidad considerados en el cierre.
@@ -23,6 +22,11 @@ export const TIPOS_UTILIDAD = ['prestamos', 'rifas', 'bingo', 'venta', 'evento',
 /** Redondeo a 2 decimales */
 function round2(n) {
   return Math.round(n * 100) / 100
+}
+
+// El épsilon evita que 1.525.500 guardado como 1525499.9999… baje a 1.525.400.
+function centenasHaciaAbajo(n) {
+  return Math.floor(n / 100 + 1e-9) * 100
 }
 
 /**
@@ -87,22 +91,59 @@ function distribuirMonto(totalMonto, sociosConAhorro, modo, totalAhorro) {
 }
 
 /**
+ * Resta `monto` de los conceptos indicados en proporción a lo que vale cada uno, sin
+ * tocar los demás. Devuelve lo que no alcanzó a restarse.
+ */
+function restarDeConceptos(conceptos, tipos, monto) {
+  const fuentes = tipos.filter(tipo => (conceptos[tipo] || 0) > 0)
+  const disponible = round2(fuentes.reduce((s, tipo) => s + conceptos[tipo], 0))
+  if (monto <= 0 || disponible <= 0) return monto
+  if (monto >= disponible) {
+    fuentes.forEach(tipo => { conceptos[tipo] = 0 })
+    return round2(monto - disponible)
+  }
+  const objetivo = round2(disponible - monto)
+  const factor = objetivo / disponible
+  fuentes.forEach(tipo => { conceptos[tipo] = round2(conceptos[tipo] * factor) })
+  // Los centavos que deja el redondeo los absorbe el mayor, para que la resta sea exacta.
+  const suma = round2(fuentes.reduce((s, tipo) => s + conceptos[tipo], 0))
+  const mayor = [...fuentes].sort((a, b) => conceptos[b] - conceptos[a])[0]
+  conceptos[mayor] = round2(conceptos[mayor] + objetivo - suma)
+  return 0
+}
+
+/**
  * Lo que el socio recibe de cada cosa con la administración ya descontada.
  *
  * Toda la administración sale de las utilidades, aunque se calcule sobre ahorro +
  * utilidades: el socio ve su ahorro completo y unas utilidades que ya vienen netas, de
  * modo que ahorro + utilidades = total a entregar sin una resta aparte.
  *
+ * Sale PRIMERO de los conceptos proporcionales. La administración de cada socio depende
+ * de su ahorro, así que si se restaba de todos los conceptos por igual, una rifa
+ * configurada como equitativa le salía distinta a cada socio (en «Ahorro seguro», con el
+ * 2 % sobre el total). Los proporcionales ya varían por socio; los equitativos solo se
+ * tocan si aquellos no alcanzan.
+ *
  * Solo si la administración supera sus utilidades, el faltante se toma del ahorro: unas
  * utilidades negativas no se entenderían en el comprobante y el total debe seguir exacto.
  */
-function valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion }) {
+function valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion, tiposEquitativos = [] }) {
   if (!aporteAdministracion) return { ahorro, utilidadesPorConcepto, utilidadesTotal }
-  const netas = gananciasSinAdministracion({ utilidadesTotal, utilidadesPorConcepto, aporteAdministracion })
-  if (netas.utilidadesTotal >= 0) return { ahorro, ...netas }
-  const conceptosEnCero = Object.fromEntries(Object.keys(utilidadesPorConcepto).map(tipo => [tipo, 0]))
+  const conceptos = { ...(utilidadesPorConcepto || {}) }
+  const tipos = Object.keys(conceptos)
+  const proporcionales = tipos.filter(tipo => !tiposEquitativos.includes(tipo))
+  const equitativos = tipos.filter(tipo => tiposEquitativos.includes(tipo))
+  let faltante = restarDeConceptos(conceptos, proporcionales, aporteAdministracion)
+  faltante = restarDeConceptos(conceptos, equitativos, faltante)
+  const netas = round2(Object.values(conceptos).reduce((s, v) => s + v, 0))
+  const ahorroNeto = round2(ahorro - faltante)
+  if (netas >= 0) return { ahorro: ahorroNeto, utilidadesPorConcepto: conceptos, utilidadesTotal: netas }
+  // Quedan solo conceptos negativos (gastos): se cruzan con el ahorro para no mostrar
+  // utilidades negativas.
+  const conceptosEnCero = Object.fromEntries(tipos.map(tipo => [tipo, 0]))
   return {
-    ahorro: round2(ahorro + netas.utilidadesTotal),
+    ahorro: round2(ahorroNeto + netas),
     utilidadesPorConcepto: conceptosEnCero,
     utilidadesTotal: 0
   }
@@ -388,13 +429,16 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       actividadesPendientesPorSocio[sa.socio_natillera_id].push({ nombre: sa.actividad?.descripcion || 'Actividad', valor: saldo })
     })
 
+    // Conceptos que deben verse iguales para todos: la administración y el redondeo los evitan.
+    const tiposEquitativos = TIPOS_UTILIDAD.filter(tipo => getModoDistribucion(configCierre, tipo) === 'equitativa')
+    const redondeoDeAhorroPorSocio = {}
     const socios = sociosNatillera.map(sn => {
       const ahorro = round2(ahorroPorSocio[sn.id] || 0)
       const aporteAdministracion = administracionPorSocio[sn.id] || 0
       const utilidadesPorConcepto = utilidadesPorConceptoPorSocio[sn.id] || {}
       const utilidadesTotal = round2(Object.values(utilidadesPorConcepto).reduce((s, v) => s + v, 0))
-      const totalAEntregar = round2(ahorro + utilidadesTotal - aporteAdministracion)
-      const neto = valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion })
+      const totalAEntregarExacto = round2(ahorro + utilidadesTotal - aporteAdministracion)
+      const netoExacto = valoresNetosDeAdministracion({ ahorro, utilidadesPorConcepto, utilidadesTotal, aporteAdministracion, tiposEquitativos })
       const prestamosSocio = prestamosPorSocio[sn.id] || []
       const totalPrestamosPendientes = round2(prestamosSocio.reduce((s, p) => s + (parseFloat(p.saldo_actual) || 0), 0))
       /*
@@ -419,7 +463,21 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         .filter(v => v > 0)
         .map((valor, i, lista) => ({ nombre: lista.length > 1 ? `Saldo préstamo ${i + 1}` : 'Saldo del préstamo', valor }))
       const descuentos = round2(totalPrestamosPendientes + totalActividadesPendientes)
-      const totalFinal = round2(totalAEntregar - descuentos)
+      /*
+       * Lo que el socio recibe se redondea hacia abajo a centenas ($1.525.461 → $1.525.400):
+       * se entrega en billetes y monedas grandes. Los pesos que sobran se quedan en la caja
+       * y salen de sus utilidades (del ahorro solo si no tiene), igual que la administración,
+       * para que ahorro + utilidades − descuentos siga dando exacto el total. A quien debe
+       * no se le redondea: subirle la deuda no sería justo.
+       */
+      const totalExacto = round2(totalAEntregarExacto - descuentos)
+      const redondeo = totalExacto > 0 ? round2(totalExacto - centenasHaciaAbajo(totalExacto)) : 0
+      const neto = redondeo
+        ? valoresNetosDeAdministracion({ ...netoExacto, aporteAdministracion: redondeo, tiposEquitativos })
+        : netoExacto
+      redondeoDeAhorroPorSocio[sn.id] = round2(netoExacto.ahorro - neto.ahorro)
+      const totalAEntregar = round2(totalAEntregarExacto - redondeo)
+      const totalFinal = round2(totalExacto - redondeo)
       const pagadas = cuotasPorSocio[sn.id]?.pagadas || []
       const deuda = cuotasPorSocio[sn.id]?.deuda || []
 
@@ -433,6 +491,8 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
         utilidadesTotal,
         aporteAdministracion,
         neto,
+        // Pesos que se dejan de entregar por redondear a centenas; ya descontados de `neto`.
+        redondeo,
         totalAEntregar,
         descuentos,
         descuentosDesglose: {
@@ -454,7 +514,10 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
 
     const totalUtilidades = Object.values(montosPorTipo).reduce((s, v) => s + v, 0)
     const totalUtilidadesNetas = round2(socios.reduce((s, fila) => s + fila.neto.utilidadesTotal, 0))
-    const administracionDeAhorro = round2(socios.reduce((s, fila) => s + (fila.ahorro - fila.neto.ahorro), 0))
+    // Lo que el redondeo tomó del ahorro no es administración: se resta para no inflarla.
+    const administracionDeAhorro = round2(socios.reduce((s, fila) =>
+      s + (fila.ahorro - fila.neto.ahorro) - (redondeoDeAhorroPorSocio[fila.socioNatillera.id] || 0), 0))
+    const totalRedondeo = round2(socios.reduce((s, fila) => s + fila.redondeo, 0))
 
     return {
       socios,
@@ -464,6 +527,8 @@ export async function calcularCierreNatillera(natilleraId, options = {}) {
       totalUtilidades,
       totalUtilidadesBruto: round2(totalUtilidadesBruto),
       totalUtilidadesNetas,
+      // Suma de lo que se queda en la caja por redondear cada entrega a centenas.
+      totalRedondeo,
       participantesCierre,
       // Lo que el acumulador decía frente a lo que de verdad se recaudó: si difieren,
       // conviene verlo antes de cerrar y no después.
