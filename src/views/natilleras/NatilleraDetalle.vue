@@ -285,77 +285,52 @@
         </div>
       </div>
 
-      <!-- ─── Invitaciones colaborador (notificación compacta) ─── -->
+      <!-- ─── Invitaciones a administrar otra natillera ─── -->
+      <!-- Misma tarjeta que las vecinas: lo que la distingue es el icono y el botón verde -->
       <div
         v-if="misInvitacionesPendientesDetalle.length > 0"
-        class="mt-3 space-y-2"
+        class="mt-3 space-y-3"
         role="status"
         aria-live="polite"
       >
-        <div
+        <article
           v-for="inv in misInvitacionesPendientesDetalle"
           :key="inv.id"
-          class="invitacion-notify-card group relative overflow-hidden rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-50/95 oscuro:from-emerald-500/15 via-superficie-tarjeta to-teal-50/90 oscuro:to-teal-500/10 pl-[3px] shadow-md shadow-emerald-700/10 ring-1 ring-emerald-500/25 animate-fade-in-invite"
+          class="flex flex-col gap-4 rounded-2xl border border-borde/80 bg-superficie-tarjeta p-4 shadow-sm sm:flex-row sm:items-center"
         >
-          <div
-            class="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-[10px] bg-gradient-to-b from-emerald-400 via-emerald-600 to-teal-600 shadow-[0_0_12px_rgba(16,185,129,0.55)]"
-            aria-hidden="true"
-          />
-          <div
-            class="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-transparent via-emerald-200/35 oscuro:via-emerald-500/10 to-transparent animate-sweep-invite"
-            aria-hidden="true"
-          />
-          <div class="relative flex flex-wrap items-stretch gap-2 px-2 py-1.5 pl-3 sm:gap-3 sm:px-3 sm:py-2">
-            <div
-              class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-md shadow-emerald-900/25 ring-2 ring-white/80 oscuro:ring-superficie-tarjeta/80 sm:h-10 sm:w-10"
-              aria-hidden="true"
-            >
-              <BellAlertIcon class="h-4 w-4 sm:h-5 sm:w-5 animate-bounce-slow-invite" />
-              <span
-                class="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-white oscuro:ring-superficie-tarjeta"
-                aria-hidden="true"
-              >1</span>
-            </div>
-            <div class="min-w-0 flex-1 basis-[min(100%,10rem)] self-center">
-              <div class="mb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <span class="text-[10px] font-bold leading-snug text-emerald-900 oscuro:text-emerald-300 sm:text-[11px]">
-                  Te invitaron a participar en una natillera
-                </span>
-                <span
-                  v-if="esInvitacionDeNatilleraActual(inv)"
-                  class="inline-flex items-center rounded-full bg-emerald-700 px-1.5 py-px text-[8px] font-bold uppercase tracking-wide text-white shadow-sm ring-1 ring-emerald-500/40 sm:text-[9px]"
-                >
-                  Esta natillera
-                </span>
-              </div>
-              <p class="min-w-0 truncate text-[10px] leading-snug text-slate-800 oscuro:text-texto sm:text-[11px]">
-                <span class="font-semibold text-emerald-900 oscuro:text-emerald-300">{{ inv.natillera_nombre || 'Natillera' }}</span>
-                <span class="text-emerald-700/90 oscuro:text-emerald-300/90"> · {{ formatearRolColaboradorInvitacion(inv.rol) }}</span>
-                <span class="text-slate-500 oscuro:text-texto-suave"> · </span>
-                <span class="text-slate-600 oscuro:text-texto-secundario">{{ emailInvitadorDestacado(inv) }}</span>
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-tinta" aria-hidden="true">
+              <EnvelopeOpenIcon class="h-6 w-6" />
+            </span>
+            <div class="min-w-0">
+              <h3 class="font-display text-base font-bold leading-snug text-texto-fuerte break-words">
+                {{ esInvitacionDeNatilleraActual(inv) ? 'Te invitaron a esta natillera' : `Te invitaron a ${inv.natillera_nombre || 'otra natillera'}` }}
+              </h3>
+              <p class="mt-0.5 text-sm leading-snug text-texto-secundario [overflow-wrap:anywhere]">
+                Entrarás como <strong class="font-semibold text-texto-medio">{{ formatearRolColaboradorInvitacion(inv.rol) }}</strong>. Te invitó {{ emailInvitadorDestacado(inv) }}.
               </p>
             </div>
-            <div class="flex w-full shrink-0 items-center justify-end gap-1.5 sm:ml-auto sm:w-auto sm:justify-center sm:self-center">
-              <button
-                type="button"
-                @click="aceptarInvitacionCompacta(inv)"
-                :disabled="procesandoInvitacionCompacta === inv.id"
-                class="inline-flex h-11 min-w-[4.5rem] touch-manipulation items-center justify-center rounded-full bg-gradient-to-b from-emerald-600 to-emerald-800 px-3 text-[10px] font-bold text-white shadow-md shadow-emerald-900/30 ring-1 ring-white/20 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 sm:min-w-[4.25rem] sm:px-2.5"
-              >
-                <span v-if="procesandoInvitacionCompacta !== inv.id">Aceptar</span>
-                <CargaBoton v-else pequena />
-              </button>
-              <button
-                type="button"
-                @click="abrirModalRechazarInvitacionCompacta(inv)"
-                :disabled="procesandoInvitacionCompacta === inv.id"
-                class="inline-flex h-11 min-w-[4.5rem] touch-manipulation items-center justify-center rounded-full border border-slate-300/90 oscuro:border-borde-fuerte/90 bg-superficie-tarjeta/90 px-3 text-[10px] font-semibold text-slate-700 oscuro:text-texto-medio shadow-sm transition hover:bg-slate-50 oscuro:hover:bg-superficie-suave active:scale-[0.98] disabled:opacity-50 sm:min-w-[4.25rem] sm:px-2.5"
-              >
-                Rechazar
-              </button>
-            </div>
           </div>
-        </div>
+          <div class="flex shrink-0 gap-2 sm:flex-row-reverse">
+            <button
+              type="button"
+              class="ds-btn ds-btn--primary flex-1 sm:flex-none"
+              :disabled="procesandoInvitacionCompacta === inv.id"
+              @click="aceptarInvitacionCompacta(inv)"
+            >
+              <CargaBoton v-if="procesandoInvitacionCompacta === inv.id" pequena />
+              {{ procesandoInvitacionCompacta === inv.id ? 'Aceptando…' : 'Aceptar' }}
+            </button>
+            <button
+              type="button"
+              class="ds-btn ds-btn--secondary flex-1 sm:flex-none"
+              :disabled="procesandoInvitacionCompacta === inv.id"
+              @click="abrirModalRechazarInvitacionCompacta(inv)"
+            >
+              Rechazar
+            </button>
+          </div>
+        </article>
       </div>
 
       <!-- ─── Empty state: sin alertas, sin movimientos, sin utilidades ─── -->
@@ -3730,6 +3705,7 @@ import {
   DocumentCheckIcon,
   ClipboardDocumentListIcon,
   BellAlertIcon,
+  EnvelopeOpenIcon,
   PencilSquareIcon,
   TrashIcon,
   ChartPieIcon,
@@ -5758,6 +5734,9 @@ async function obtenerPrestamosVencidos() {
         )
       `)
       .eq('socio_natillera.natillera_id', id.value)
+      // Un socio retirado deja de existir para la natillera: su préstamo no sale como vencido.
+      // Se filtra en la consulta, así que al reactivarlo vuelve a aparecer solo.
+      .eq('socio_natillera.estado', 'activo')
       .eq('estado', 'activo')
     
     if (prestamosError) throw prestamosError
@@ -7861,40 +7840,6 @@ onUnmounted(() => {
   100% { transform: translate3d(200%, 0, 0) skewX(-15deg); opacity: 0; }
 }
 
-/* Notificación compacta de invitación colaborador */
-@-webkit-keyframes fade-in-invite {
-  0% { opacity: 0; -webkit-transform: translate3d(0, -6px, 0) scale(0.98); transform: translate3d(0, -6px, 0) scale(0.98); }
-  100% { opacity: 1; -webkit-transform: translate3d(0, 0, 0) scale(1); transform: translate3d(0, 0, 0) scale(1); }
-}
-@keyframes fade-in-invite {
-  0% { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.98); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-.animate-fade-in-invite {
-  -webkit-animation: fade-in-invite 0.45s ease-out forwards;
-  animation: fade-in-invite 0.45s ease-out forwards;
-}
-@-webkit-keyframes sweep-invite {
-  0% { -webkit-transform: translate3d(-120%, 0, 0) skewX(-12deg); transform: translate3d(-120%, 0, 0) skewX(-12deg); opacity: 0; }
-  12% { opacity: 0.5; }
-  35% { opacity: 0.85; }
-  100% { -webkit-transform: translate3d(120%, 0, 0) skewX(-12deg); transform: translate3d(120%, 0, 0) skewX(-12deg); opacity: 0; }
-}
-@keyframes sweep-invite {
-  0% { transform: translate3d(-120%, 0, 0) skewX(-12deg); opacity: 0; }
-  12% { opacity: 0.5; }
-  35% { opacity: 0.85; }
-  100% { transform: translate3d(120%, 0, 0) skewX(-12deg); opacity: 0; }
-}
-@-webkit-keyframes bounce-slow-invite {
-  0%, 100% { -webkit-transform: translate3d(0, 0, 0); transform: translate3d(0, 0, 0); }
-  50% { -webkit-transform: translate3d(0, -2px, 0); transform: translate3d(0, -2px, 0); }
-}
-@keyframes bounce-slow-invite {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -2px, 0); }
-}
-
 /* Infinitas: solo si el usuario no pidió reducir movimiento. Sin animación el resaltado de
    mora queda en reposo y los barridos se ocultan (quietos serían una franja fija). */
 @media (prefers-reduced-motion: no-preference) {
@@ -7906,35 +7851,15 @@ onUnmounted(() => {
     -webkit-animation: shimmer-mora 2s ease-in-out infinite;
     animation: shimmer-mora 2s ease-in-out infinite;
   }
-  .animate-sweep-invite {
-    -webkit-animation: sweep-invite 4s ease-in-out infinite;
-    animation: sweep-invite 4s ease-in-out infinite;
-  }
-  .animate-bounce-slow-invite {
-    -webkit-animation: bounce-slow-invite 2.2s ease-in-out infinite;
-    animation: bounce-slow-invite 2.2s ease-in-out infinite;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in-up,
-  .animate-fade-in-invite {
+  .animate-fade-in-up {
     -webkit-animation: none;
     animation: none;
   }
-  .animate-shimmer-mora,
-  .animate-sweep-invite {
+  .animate-shimmer-mora {
     opacity: 0;
   }
-}
-
-.invitacion-notify-card {
-  transition: box-shadow 0.25s ease, transform 0.2s ease;
-}
-.invitacion-notify-card:hover {
-  box-shadow:
-    0 12px 28px -8px rgba(5, 80, 60, 0.18),
-    0 4px 12px -4px rgba(16, 185, 129, 0.12),
-    0 0 0 1px rgba(16, 185, 129, 0.12);
 }
 
 /* ─── Empty state: sin movimientos (1 col móvil, 2 cols desktop) ─── */

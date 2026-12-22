@@ -36,6 +36,7 @@ El comportamiento de los préstamos se rige por reglas definidas **al crear/conf
 |-------|-------------|---------|
 | `activo` | Si la natillera permite préstamos | `true` al crear con préstamos activos |
 | `porcentaje` | Tasa de interés sugerida por defecto en el formulario | `2` (%) |
+| `rangos_activo` / `rangos` | Interés según el monto prestado: lista `{ hasta, porcentaje }` de menor a mayor. Cada rango empieza donde termina el anterior, el tope es inclusivo y el último queda abierto (`hasta: null`). La tasa del rango se aplica a **todo** el monto, no por tramos. Encendido, reemplaza a `porcentaje` al crear préstamos; la refinanciación conserva la tasa del préstamo | apagado |
 | `plazo_maximo` | Máximo de cuotas permitido por préstamo | `36` (o el elegido, p. ej. `6`) |
 | `tasa_mora` | Interés de mora mensual (%) sobre el capital pendiente de cada cuota vencida, proporcional a días (base 30) | `0` (sin mora hasta configurarla) |
 | `dias_gracia_activo` / `dias_gracia` | Días después de la fecha de cada cuota en los que aún no corre mora. El valor es propio de préstamos, pero **hereda el de las cuotas** (`reglas_multas.dias_gracia`) mientras no se guarde uno | apagado · valor = el de cuotas |

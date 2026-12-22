@@ -18,7 +18,14 @@
           <DevicePhoneMobileIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span class="tabular-nums">{{ telefonoLegible(solicitud.cuenta_telefono) || 'Sin celular' }}</span>
         </p>
-        <p v-if="natilleraNombre" class="sol-item__natillera">{{ natilleraNombre }}</p>
+        <p class="sol-item__dato">
+          <ClockIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Pidió {{ cuando }}</span>
+        </p>
+        <p v-if="natilleraNombre" class="sol-item__natillera">
+          <BuildingLibraryIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ natilleraNombre }}</span>
+        </p>
       </div>
     </div>
 
@@ -60,7 +67,8 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { CheckIcon, DevicePhoneMobileIcon, EnvelopeIcon, LinkIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { BuildingLibraryIcon, CheckIcon, ClockIcon, DevicePhoneMobileIcon, EnvelopeIcon, LinkIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { hace, fechaHora } from '../../utils/actividadNatilleras'
 
 const props = defineProps({
   /** Fila de solicitudes_vinculo con `socio_nombre` y `cuenta_telefono`. */
@@ -86,6 +94,13 @@ const opciones = computed(() => {
 })
 
 const inicial = computed(() => (props.solicitud.cuenta_nombre || props.solicitud.cuenta_email || '?').trim().charAt(0).toUpperCase())
+
+// «hace 5 min · 15 dic 2026, 3:20 p. m.»: lo relativo se entiende rápido y la hora exacta
+// sirve para cruzarla con lo que diga el socio.
+const cuando = computed(() => {
+  const exacta = fechaHora(props.solicitud.creado_en)
+  return exacta === '—' ? 'sin fecha' : `${hace(props.solicitud.creado_en)} · ${exacta}`
+})
 
 function telefonoLegible(tel) {
   const d = String(tel || '').replace(/\D/g, '').slice(-10)
@@ -126,15 +141,19 @@ function telefonoLegible(tel) {
   min-width: 0;
 }
 .sol-item__dato svg { color: #94a3b8; }
+/* Con tokens: los mismos valores en claro, y en oscuro se adaptan sin override */
 .sol-item__natillera {
-  display: inline-block;
-  margin-top: 0.375rem;
-  padding: 0.0625rem 0.5rem;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.3125rem;
+  margin-top: 0.5rem;
+  padding: 0.1875rem 0.625rem;
   border-radius: 9999px;
-  background: #f1f5f9;
-  font-size: 0.6875rem;
+  background: var(--marca-suave);
+  font-size: 0.75rem;
   font-weight: 700;
-  color: #475569;
+  color: var(--marca-tinta);
 }
 .sol-item__destino {
   display: flex;
@@ -208,10 +227,6 @@ function telefonoLegible(tel) {
 }
 :where([data-tema=oscuro]) .sol-item__dato svg:not(:where([data-tema=claro] *)) {
   color: var(--texto-tenue);
-}
-:where([data-tema=oscuro]) .sol-item__natillera:not(:where([data-tema=claro] *)) {
-  background: var(--superficie-suave);
-  color: var(--texto-medio);
 }
 :where([data-tema=oscuro]) .sol-item__destino:not(:where([data-tema=claro] *)) {
   background: var(--superficie-suave);

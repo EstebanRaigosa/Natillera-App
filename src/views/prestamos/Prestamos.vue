@@ -724,6 +724,9 @@
             <p v-else-if="formPrestamo.monto > 0" class="mt-1.5 text-sm text-amber-600 oscuro:text-amber-300">
               Monto mínimo ${{ formatMoney(10000) }}
             </p>
+            <p v-if="reglasInteresNatillera.rangos_activo && formPrestamo.monto >= 10000" class="mt-1 text-sm text-texto-suave">
+              Interés para este monto: <span class="font-semibold text-texto-medio">{{ tasaConfigurada }}% mensual</span>
+            </p>
           </div>
           </div>
 
@@ -793,7 +796,7 @@
                 v-model.number="formPrestamo.interes"
                 type="number" 
                 class="w-full px-4 py-2.5 rounded-xl border border-borde bg-superficie-tarjeta text-texto text-center font-semibold placeholder:text-texto-tenue focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 outline-none"
-                :placeholder="String(reglasInteresNatillera.porcentaje)"
+                :placeholder="String(tasaConfigurada)"
                 min="0"
                 max="100"
                 step="0.5"
@@ -802,6 +805,17 @@
                 required
               />
             </div>
+          </div>
+          <div v-if="reglasInteresNatillera.rangos_activo" class="text-sm text-texto-suave">
+            <p>Por el monto de ${{ formatMoney(formPrestamo.monto) }}, la configuración indica {{ tasaConfigurada }}% mensual.</p>
+            <button
+              v-if="Number(formPrestamo.interes) !== tasaConfigurada || formPrestamo.interes === ''"
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-lg px-1 font-semibold text-marca-tinta underline-offset-2 hover:underline touch-manipulation"
+              @click="formPrestamo.interes = tasaConfigurada"
+            >
+              Usar {{ tasaConfigurada }}%
+            </button>
           </div>
           <p
             v-if="Number(formPrestamo.numero_cuotas) > plazoMaximoCuotasCrear"
@@ -3407,7 +3421,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '../../lib/supabase'
 import { useNotificationStore } from '../../stores/notifications'
-import { natilleraPrestamosDeshabilitados, parseReglasInteresPrestamo, diasGraciaPrestamo } from '../../utils/natilleraPrestamos'
+import { natilleraPrestamosDeshabilitados, parseReglasInteresPrestamo, diasGraciaPrestamo, tasaSegunMonto } from '../../utils/natilleraPrestamos'
 import {
   periodoDesdeFechaProyectada,
   fechaLimiteSinMora,
@@ -3457,6 +3471,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import { getAvatarUrl } from '../../utils/avatars'
 import { getCurrentDateISO, formatDateToLocalISO, parseDateLocal, formatDate } from '../../utils/formatDate'
+import { esSocioRetirado } from '../../utils/socioRetirado.js'
 import DateInput from '../../components/DateInput.vue'
 
 import BackButton from '../../components/BackButton.vue'
@@ -3809,7 +3824,7 @@ async function cargarReglasPrestamoNatillera() {
 
 function aplicarDefaultsFormularioCrearPrestamo() {
   const r = reglasInteresNatillera.value
-  formPrestamo.interes = r.porcentaje
+  formPrestamo.interes = tasaSegunMonto(r, formPrestamo.monto)
   formPrestamo.numero_cuotas = r.plazo_maximo
 }
 
@@ -3831,6 +3846,9 @@ const formPrestamo = reactive({
   fecha_pago: getCurrentDateISO(), // Fecha de pago de la primera cuota
   medio_entrega: 'efectivo' // efectivo | transferencia (cómo se entrega el préstamo al socio)
 })
+
+// Tasa que la natillera tiene configurada para el monto escrito (por rango o única)
+const tasaConfigurada = computed(() => tasaSegunMonto(reglasInteresNatillera.value, formPrestamo.monto))
 
 const montoFormateado = ref('100.000')
 const mostrarSelectorSocio = ref(false)
@@ -4280,8 +4298,10 @@ const totalPagado = computed(() => {
 })
 
 // Secciones «Por cobrar» (todo lo que no está pagado: activos + en mora) y «Pagados»
+// Un retirado deja de existir para la natillera: lo que no terminó de pagar no queda «por cobrar».
+// Sus préstamos pagados siguen en «Pagados», que es historial.
 const prestamosPorCobrar = computed(() =>
-  prestamos.value.filter(p => p.estado !== 'pagado')
+  prestamos.value.filter(p => p.estado !== 'pagado' && !esSocioRetirado(p.socio_natillera))
 )
 const prestamosPagados = computed(() =>
   prestamos.value.filter(p => p.estado === 'pagado')
@@ -4415,6 +4435,9 @@ function actualizarMonto(event) {
   
   // Actualizar el valor numérico
   formPrestamo.monto = numero
+  // Con rangos, otro monto puede ser otra tasa. Sin rangos no se toca: borraría una
+  // tasa puesta a mano que no depende del monto.
+  if (reglasInteresNatillera.value.rangos_activo) formPrestamo.interes = tasaConfigurada.value
   
   // Formatear para mostrar en el input
   const formateado = formatMoney(numero)

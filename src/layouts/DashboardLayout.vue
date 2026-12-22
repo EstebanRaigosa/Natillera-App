@@ -58,15 +58,29 @@
           class="nav-lateral relative flex-1 min-h-0 p-4 space-y-4 overflow-y-auto overscroll-contain"
           :class="natilleraParaVolver ? 'pb-[15.5rem] lg:pb-[11rem]' : 'pb-[12.5rem] lg:pb-[8.25rem]'"
         >
-          <!-- Pestaña de la opción activa: viaja entre opciones y se funde con el contenido -->
+          <!-- Opción activa: una placa clara que viaja por el menú hasta la opción elegida,
+               con el icono en un círculo verde de marca. Son dos piezas (placa y círculo)
+               movidas con la misma curva, para que el círculo quede siempre centrado en el
+               icono aunque la opción cambie de alto. -->
           <span
             v-show="pestana.visible"
-            class="nav-pestana"
-            :class="{ 'nav-pestana--quieta': !pestana.animar }"
+            class="nav-placa"
+            :class="{ 'nav-placa--quieta': !pestana.animar }"
             :style="{
-              left: pestana.x + 'px',
-              height: pestana.alto + 'px',
+              left: `${pestana.x}px`,
+              right: `${pestana.x}px`,
+              height: `${pestana.alto}px`,
               transform: `translate3d(0, ${pestana.y}px, 0)`
+            }"
+            aria-hidden="true"
+          />
+          <span
+            v-show="pestana.visible"
+            class="nav-circulo"
+            :class="{ 'nav-placa--quieta': !pestana.animar }"
+            :style="{
+              left: `calc(${pestana.x}px + 1.625rem)`,
+              transform: `translate3d(-50%, calc(${pestana.y + pestana.alto / 2}px - 50%), 0)`
             }"
             aria-hidden="true"
           />
@@ -271,12 +285,12 @@
               <WalletIcon class="w-5 h-5 shrink-0" />
               <span class="sidebar-option-label min-w-0 flex-1 truncate">{{ n.natillera_nombre }}</span>
               <span
-                v-if="n.cuotas_mora > 0"
+                v-if="n.cuotas_mora > 0 && (n.estado_socio || 'activo') === 'activo'"
                 class="ml-auto h-2 w-2 shrink-0 rounded-full bg-rose-300"
                 :title="`${n.cuotas_mora} ${n.cuotas_mora === 1 ? 'cuota' : 'cuotas'} en mora`"
                 aria-hidden="true"
               />
-              <span v-if="n.cuotas_mora > 0" class="sr-only">(con cuotas en mora)</span>
+              <span v-if="n.cuotas_mora > 0 && (n.estado_socio || 'activo') === 'activo'" class="sr-only">(con cuotas en mora)</span>
             </button>
           </div>
 
@@ -318,6 +332,15 @@
             >
               <SignalIcon class="w-5 h-5 shrink-0" />
               <span class="sidebar-option-label">Tráfico</span>
+            </button>
+            <button
+              type="button"
+              class="nav-link nav-link-option w-full text-left"
+              :class="{ 'nav-link-active': route.path.startsWith('/admin/natilleras') }"
+              @click="abrirRutaDesdeSidebar('/admin/natilleras')"
+            >
+              <ChartBarIcon class="w-5 h-5 shrink-0" />
+              <span class="sidebar-option-label">Actividad natilleras</span>
             </button>
             <button
               type="button"
@@ -472,7 +495,12 @@
       <!-- Contenido principal: en <lg el scroll es interno para que el header sticky quede fijo al hacer scroll -->
       <main
         class="flex-1 flex flex-col min-h-0 w-full overflow-x-hidden overflow-y-auto lg:min-h-screen lg:supports-[height:100dvh]:min-h-[100dvh]"
-        :class="sidebarOpen && esViewportMovil ? 'max-lg:!overflow-y-hidden max-lg:touch-none' : ''"
+        :class="[
+          sidebarOpen && esViewportMovil ? 'max-lg:!overflow-y-hidden max-lg:touch-none' : '',
+          // En escritorio se desplaza la ventana, y con overflow aquí el menú `sticky` de
+          // Configuración se ancla a este <main>, que no se mueve. Solo en esa vista.
+          route.name === 'NatilleraConfiguracion' ? 'lg:overflow-x-clip lg:overflow-y-visible' : ''
+        ]"
       >
         <!-- Header móvil -->
         <header
@@ -626,6 +654,7 @@ import {
   ChatBubbleLeftRightIcon,
   ReceiptPercentIcon,
   SignalIcon,
+  ChartBarIcon,
   EnvelopeIcon,
   EyeIcon,
   ScaleIcon,
@@ -1296,7 +1325,7 @@ onUnmounted(() => {
 
 .nav-link {
   @apply flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200;
-  /* Por encima de la pestaña, que pasa por detrás al deslizarse */
+  /* Por encima de la placa de la opción activa, que pasa por detrás al moverse */
   position: relative;
   z-index: 1;
   touch-action: manipulation;
@@ -1308,39 +1337,59 @@ onUnmounted(() => {
   background: rgb(255 255 255 / 0.07);
 }
 
-/* Opción seleccionada: el fondo lo pone `.nav-pestana`, que se desliza hasta aquí.
-   El color del texto espera a que llegue la pestaña para no quedar verde sobre verde. */
+/* Opción seleccionada: placa clara con texto en verde de marca y el icono blanco en un
+   círculo verde. Texto e icono esperan a que la placa llegue: verde oscuro sobre el verde
+   del menú, o blanco sin el círculo, no se leerían durante el recorrido. */
 .nav-link-active,
 .nav-link-active:hover {
-  @apply font-semibold;
-  border-radius: 1.25rem 0 0 1.25rem;
   background: transparent;
   color: var(--brand-primary);
-  transition: color 0.2s ease 0.12s;
+  -webkit-transition: color 0.16s ease 0.24s;
+  transition: color 0.16s ease 0.24s;
 }
 
-/* Pestaña de la opción activa (referencia «Table-journal»): del color del lienzo
-   y pegada al borde derecho, de modo que la opción parece salir del contenido.
-   Usa el token del lienzo, no un color fijo: tiene que coincidir con el fondo
-   de la página en los dos modos aunque el resto del shell sea fijo. */
-.nav-pestana {
-  --radio-pestana: 1.25rem;
+.nav-link-active > svg {
+  color: #fff;
+  stroke-width: 2;
+  -webkit-transition: color 0.16s ease 0.24s;
+  transition: color 0.16s ease 0.24s;
+}
+
+.nav-placa {
   position: absolute;
   top: 0;
-  /* right: 0 y no un ancho medido: un ancho en px redondeado dejaba una rendija
-     de medio píxel entre la pestaña y el contenido */
-  right: 0;
   z-index: 0;
+  border-radius: 0.875rem;
   pointer-events: none;
-  background: var(--superficie-lienzo);
-  border-radius: var(--radio-pestana) 0 0 var(--radio-pestana);
-  -webkit-transition: -webkit-transform 0.42s cubic-bezier(0.65, 0, 0.25, 1), height 0.42s cubic-bezier(0.65, 0, 0.25, 1);
-  transition: transform 0.42s cubic-bezier(0.65, 0, 0.25, 1), height 0.42s cubic-bezier(0.65, 0, 0.25, 1);
+  background: #e8f5e9; /* tema-fijo: --brand-primary-soft de claro; en oscuro ese token se vuelve translúcido */
+  box-shadow: 0 5px 12px rgb(0 0 0 / 0.3);
+  -webkit-transition: -webkit-transform 0.46s cubic-bezier(0.5, 0, 0.2, 1);
+  transition: transform 0.46s cubic-bezier(0.5, 0, 0.2, 1);
   will-change: transform;
 }
 
-/* Sin barra de scroll visible: se interpondría entre la pestaña y el contenido
-   y rompería la unión. El menú sigue desplazándose con rueda, trackpad y dedo. */
+/* Mismo recorrido y curva que la placa: viajan como una sola pieza */
+.nav-circulo {
+  position: absolute;
+  top: 0;
+  z-index: 0;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #1f6d40 0%, var(--brand-primary) 100%);
+  box-shadow: 0 2px 6px rgb(15 61 34 / 0.35);
+  -webkit-transition: -webkit-transform 0.46s cubic-bezier(0.5, 0, 0.2, 1);
+  transition: transform 0.46s cubic-bezier(0.5, 0, 0.2, 1);
+  will-change: transform;
+}
+
+.nav-placa--quieta {
+  -webkit-transition: none;
+  transition: none;
+}
+
+/* Menú sin barra de scroll visible: se desplaza con rueda, trackpad y dedo. */
 .nav-lateral {
   scrollbar-width: none;
 }
@@ -1349,41 +1398,7 @@ onUnmounted(() => {
   display: none;
 }
 
-.nav-pestana--quieta {
-  -webkit-transition: none;
-  transition: none;
-}
-
-/* Esquinas invertidas arriba y abajo a la derecha: el menú «se curva» hacia la pestaña */
-.nav-pestana::before,
-.nav-pestana::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  width: var(--radio-pestana);
-  height: var(--radio-pestana);
-}
-
-.nav-pestana::before {
-  bottom: 100%;
-  background: radial-gradient(circle at 0 0, transparent calc(var(--radio-pestana) - 0.5px), var(--superficie-lienzo) var(--radio-pestana));
-}
-
-.nav-pestana::after {
-  top: 100%;
-  background: radial-gradient(circle at 0 100%, transparent calc(var(--radio-pestana) - 0.5px), var(--superficie-lienzo) var(--radio-pestana));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nav-pestana,
-  .nav-link-active {
-    -webkit-transition: none;
-    transition: none;
-  }
-}
-
-/* Secciones planas, sin recuadro: la pestaña activa sale hasta el contenido y
-   un borde de sección la cortaba por la mitad (referencia «Table-journal»). */
+/* Secciones planas, sin recuadro: la placa activa viaja de una a otra y un borde la cortaría. */
 .sidebar-section {
   @apply py-1;
 }
@@ -1395,9 +1410,8 @@ onUnmounted(() => {
 }
 
 /* Título de bloque (Menú, Acciones, …): hace de separador. Punto dorado, nombre
-   y una línea que llena el resto, en flujo (no `absolute`) para que la pestaña
-   siga pasando por detrás. La línea se queda a 1rem del borde derecho: ahí sale
-   la pestaña y no deben tocarse. */
+   y una línea que llena el resto, en flujo (no `absolute`) para que la placa
+   pase por detrás al rodar entre secciones. */
 .sidebar-section-heading {
   position: relative;
   z-index: 1;
@@ -1427,41 +1441,16 @@ onUnmounted(() => {
 }
 
 .nav-link-option.nav-link-active .sidebar-option-label {
-  @apply font-semibold;
-  color: var(--brand-primary);
+  @apply font-bold;
 }
 
-/* Sobre el lienzo oscuro el verde marca no se lee */
-:where([data-tema=oscuro]) .nav-link-active,
-:where([data-tema=oscuro]) .nav-link-option.nav-link-active .sidebar-option-label {
-  color: var(--marca-texto);
-}
-
-/* En móvil la barra es un cajón encima de la página: no hay contenido al lado
-   con el que unirse, así que la pestaña se vuelve una píldora crema que sigue
-   deslizándose entre opciones. Es fija en los dos modos (como el shell), por eso
-   aquí el texto vuelve al verde marca también en oscuro. */
-@media (max-width: 1023.98px) {
-  .nav-pestana {
-    right: 1rem;
-    border-radius: 0.875rem;
-    background: #f5f1e7; /* tema-fijo: píldora activa del cajón, igual en los dos modos */
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-  }
-
-  .nav-pestana::before,
-  .nav-pestana::after {
-    display: none;
-  }
-
+@media (prefers-reduced-motion: reduce) {
+  .nav-placa,
+  .nav-circulo,
   .nav-link-active,
-  .nav-link-active:hover {
-    border-radius: 0.875rem;
-  }
-
-  :where([data-tema=oscuro]) .nav-link-active,
-  :where([data-tema=oscuro]) .nav-link-option.nav-link-active .sidebar-option-label {
-    color: var(--brand-primary);
+  .nav-link-active > svg {
+    -webkit-transition: none;
+    transition: none;
   }
 }
 

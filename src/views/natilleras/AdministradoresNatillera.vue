@@ -3,7 +3,7 @@
     Administradores de la natillera: el dueño, su equipo (co-administradores, colaboradores y
     visores), las invitaciones pendientes y quienes ya no tienen acceso. Antes era una modal
     (ColaboradoresManager) montada oculta en el detalle; ahora es una página con una sección
-    por tarea, edición y confirmaciones en la misma fila y el formulario de invitar al lado.
+    por tarea y la edición, las confirmaciones y el formulario de invitar en la misma hoja.
 
     Quién gestiona (mismo criterio que tenía la modal): el dueño y quien tenga el permiso
     `configurar`, salvo el rol colaborador, que solo puede salirse. La base de datos (RLS)
@@ -12,7 +12,7 @@
     La invitación se hace a un correo con cuenta en Natillerapp: le aparece al entrar. Además,
     ahora el enlace `/invitacion/<token>` se puede copiar o mandar por WhatsApp.
   -->
-  <div class="mx-auto max-w-6xl space-y-5 pb-6 sm:space-y-6">
+  <div class="mx-auto max-w-[70rem] space-y-4 pb-6 lg:space-y-6">
     <header class="ds-page-header">
       <div class="ds-page-header__row">
         <div class="ds-page-header__lead">
@@ -39,222 +39,59 @@
         </p>
       </div>
 
-      <!-- Resumen -->
-      <section class="adm-resumen" aria-label="Resumen">
-        <p class="font-display text-2xl font-extrabold tabular-nums text-slate-900 oscuro:text-texto-fuerte">
-          {{ activos.length + 1 }} <span class="text-base font-semibold text-slate-400 oscuro:text-texto-tenue">{{ activos.length + 1 === 1 ? 'persona administra' : 'personas administran' }}</span>
-        </p>
-        <ul class="adm-resumen__cifras">
-          <li><span class="adm-punto adm-punto--dueno" aria-hidden="true" />1 dueño</li>
-          <li v-for="r in conteoRoles" :key="r.rol"><span class="adm-punto" :class="`adm-punto--${r.rol}`" aria-hidden="true" /><strong class="tabular-nums">{{ r.cantidad }}</strong> {{ r.texto }}</li>
-          <li v-if="pendientes.length > 0"><span class="adm-punto adm-punto--pendiente" aria-hidden="true" /><strong class="tabular-nums">{{ pendientes.length }}</strong> por aceptar</li>
-        </ul>
-      </section>
-
       <!--
-        Móvil: una columna (invitar, equipo, pendientes, sin acceso). Desde 1024 px, listas a la
-        izquierda e «Invitar» fija a la derecha: el contenedor de listas pasa de `display: contents`
-        a columna propia.
+        Una sola hoja, como Configuración: equipo, invitaciones y accesos quitados son la misma
+        lista por tramos. Invitar se abre a lo ancho arriba; siempre abierto en una columna
+        lateral dejaba la página coja y los permisos sin sitio.
       -->
-      <div class="adm-cuerpo">
-        <div class="adm-cuerpo__listas">
-          <!-- Equipo -->
-          <section class="adm-seccion adm-seccion--equipo">
-            <div class="adm-seccion__cabeza">
-              <h2 class="adm-seccion__titulo">Equipo <span class="adm-conteo">{{ activos.length + 1 }}</span></h2>
+      <div class="adm-hoja">
+        <section>
+          <div class="adm-cabeza">
+            <div class="min-w-0 flex-1">
+              <h2 class="adm-titulo">Equipo</h2>
+              <p class="adm-sub">{{ activos.length === 0 ? 'Solo tú administras esta natillera.' : `${activos.length + 1} personas administran esta natillera.` }}</p>
             </div>
-            <ul class="adm-lista">
-              <!-- El dueño: no se edita ni se revoca desde aquí (se reasigna en Configuración) -->
-              <li class="adm-fila">
-                <div class="adm-fila__principal">
-                  <span class="adm-avatar adm-avatar--dueno" aria-hidden="true">{{ inicial(admin.nombre || admin.email) }}</span>
-                  <div class="min-w-0 flex-1">
-                    <p class="adm-fila__nombre">{{ admin.nombre || admin.email || 'Dueño' }} <span v-if="soyDueno" class="adm-yo">Tú</span></p>
-                    <p class="adm-fila__dato">{{ admin.email }}</p>
-                  </div>
-                  <span class="ds-badge ds-badge--brand shrink-0">Dueño</span>
-                </div>
-              </li>
-
-              <li v-for="c in activos" :key="c.id" class="adm-fila">
-                <div class="adm-fila__principal">
-                  <span class="adm-avatar" :class="`adm-avatar--${c.rol}`" aria-hidden="true">{{ inicial(c.nombre_usuario || c.email_usuario) }}</span>
-                  <div class="min-w-0 flex-1">
-                    <p class="adm-fila__nombre">
-                      {{ c.nombre_usuario || c.email_usuario }}
-                      <span v-if="esYo(c)" class="adm-yo">Tú</span>
-                    </p>
-                    <p class="adm-fila__dato">{{ c.email_usuario }}</p>
-                    <p class="adm-fila__permisos">{{ resumenPermisos(c) }}</p>
-                  </div>
-                  <span class="ds-badge shrink-0" :class="ROLES[c.rol]?.badge">{{ ROLES[c.rol]?.corto || c.rol }}</span>
-                  <div v-if="accion?.id !== c.id" class="adm-fila__acciones">
-                    <!-- El dueño gestiona a todos; los demás no tocan co-administradores ni a sí mismos (igual que la base de datos) -->
-                    <template v-if="puedeGestionar && (soyDueno || (c.rol !== 'co_administrador' && !esYo(c)))">
-                      <button type="button" class="adm-icono" :aria-label="`Cambiar rol y permisos de ${c.nombre_usuario || c.email_usuario}`" title="Cambiar rol y permisos" @click="abrirEdicion(c)">
-                        <PencilSquareIcon class="h-5 w-5" />
-                      </button>
-                      <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Quitar el acceso a ${c.nombre_usuario || c.email_usuario}`" title="Quitar acceso" @click="accion = { id: c.id, modo: 'revocar' }">
-                        <NoSymbolIcon class="h-5 w-5" />
-                      </button>
-                    </template>
-                    <button v-else-if="esYo(c)" type="button" class="adm-salir" @click="accion = { id: c.id, modo: 'salir' }">Salir</button>
-                  </div>
-                </div>
-
-                <!-- Cambiar rol y permisos -->
-                <div v-if="accion?.id === c.id && accion.modo === 'editar'" class="adm-panel">
-                  <EditorRol v-model:rol="edicion.rol" v-model:niveles="edicion.niveles" :nombre-grupo="`rol-${c.id}`" :permitir-co-admin="soyDueno" />
-                  <div class="mt-3 flex gap-2">
-                    <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="accion = null">Cancelar</button>
-                    <button type="button" class="btn-modal-primary flex-1" :disabled="ocupado" @click="guardarEdicion(c)">{{ ocupado ? 'Guardando…' : 'Guardar' }}</button>
-                  </div>
-                </div>
-
-                <!-- Quitar acceso -->
-                <div v-else-if="accion?.id === c.id && accion.modo === 'revocar'" class="adm-panel adm-panel--peligro">
-                  <p class="text-sm text-red-800 oscuro:text-red-300">¿Quitarle el acceso? Podrás invitarlo de nuevo.</p>
-                  <div class="mt-2 flex gap-2">
-                    <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="accion = null">Cancelar</button>
-                    <button type="button" class="adm-boton-peligro flex-1" :disabled="ocupado" @click="revocar(c)">{{ ocupado ? 'Quitando…' : 'Quitar acceso' }}</button>
-                  </div>
-                </div>
-
-                <!-- Salirme (colaborador sobre su propia fila) -->
-                <div v-else-if="accion?.id === c.id && accion.modo === 'salir'" class="adm-panel adm-panel--peligro">
-                  <p class="text-sm text-red-800 oscuro:text-red-300">¿Salir de esta natillera? Dejarás de verla.</p>
-                  <div class="mt-2 flex gap-2">
-                    <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="accion = null">Cancelar</button>
-                    <button type="button" class="adm-boton-peligro flex-1" :disabled="ocupado" @click="salirme(c)">{{ ocupado ? 'Saliendo…' : 'Salir' }}</button>
-                  </div>
-                </div>
-              </li>
-            </ul>
-          </section>
-
-          <!-- Invitaciones pendientes -->
-          <section v-if="pendientes.length > 0" class="adm-seccion adm-seccion--pendientes">
-            <div class="adm-seccion__cabeza">
-              <h2 class="adm-seccion__titulo">Por aceptar <span class="adm-conteo adm-conteo--pendiente">{{ pendientes.length }}</span></h2>
-            </div>
-            <ul class="adm-lista">
-              <li v-for="c in pendientes" :key="c.id" class="adm-fila">
-                <div class="adm-fila__principal">
-                  <span class="adm-avatar adm-avatar--pendiente" aria-hidden="true"><ClockIcon class="h-5 w-5" /></span>
-                  <div class="min-w-0 flex-1">
-                    <p class="adm-fila__nombre">{{ c.email_usuario }}</p>
-                    <p class="adm-fila__dato">{{ ROLES[c.rol]?.nombre || c.rol }} · invitado el {{ fecha(c.fecha_invitacion) }}</p>
-                  </div>
-                  <div v-if="puedeGestionar && accion?.id !== c.id" class="adm-fila__acciones">
-                    <button type="button" class="adm-icono" :aria-label="`Copiar el enlace de invitación de ${c.email_usuario}`" title="Copiar enlace" @click="copiarEnlace(c)">
-                      <CheckIcon v-if="copiado === c.id" class="h-5 w-5" />
-                      <ClipboardDocumentIcon v-else class="h-5 w-5" />
-                    </button>
-                    <button type="button" class="adm-icono" :aria-label="`Avisar a ${c.email_usuario} por WhatsApp`" title="Avisar por WhatsApp" @click="avisarWhatsApp(c)">
-                      <IconoWhatsApp class="h-5 w-5 flex-shrink-0" />
-                    </button>
-                    <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Cancelar la invitación de ${c.email_usuario}`" title="Cancelar invitación" @click="accion = { id: c.id, modo: 'cancelar' }">
-                      <XMarkIcon class="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-                <!-- Reserva si falla el menú de compartir: desde el `.catch` Safari bloquea el
-                     `window.open` (ya no hay toque), así que se ofrece un enlace para tocar. -->
-                <p v-if="reservaWhatsApp?.id === c.id" class="mt-2 rounded-xl border border-amber-200 oscuro:border-amber-500/30 bg-amber-50 oscuro:bg-amber-500/15 px-3 py-2 text-sm text-amber-900 oscuro:text-amber-300" role="status">
-                  No se pudo abrir el menú de compartir.
-                  <a :href="reservaWhatsApp.url" target="_blank" rel="noopener" class="inline-flex min-h-11 touch-manipulation items-center font-semibold text-marca-tinta underline" @click="reservaWhatsApp = null">Abrir WhatsApp</a>
-                </p>
-                <div v-if="accion?.id === c.id && accion.modo === 'cancelar'" class="adm-panel adm-panel--peligro">
-                  <p class="text-sm text-red-800 oscuro:text-red-300">¿Cancelar esta invitación? El enlace dejará de servir.</p>
-                  <div class="mt-2 flex gap-2">
-                    <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="accion = null">No</button>
-                    <button type="button" class="adm-boton-peligro flex-1" :disabled="ocupado" @click="eliminar(c, 'Invitación cancelada')">{{ ocupado ? 'Cancelando…' : 'Sí, cancelar' }}</button>
-                  </div>
-                </div>
-              </li>
-            </ul>
-          </section>
-
-          <!-- Sin acceso: revocados y rechazados, plegado para no estorbar -->
-          <section v-if="sinAcceso.length > 0" class="adm-seccion adm-seccion--sin">
-            <button type="button" class="adm-plegable" :aria-expanded="verSinAcceso" @click="verSinAcceso = !verSinAcceso">
-              <span class="adm-seccion__titulo">Sin acceso <span class="adm-conteo">{{ sinAcceso.length }}</span></span>
-              <ChevronDownIcon class="h-5 w-5 text-slate-400 oscuro:text-texto-tenue transition-transform" :class="{ 'rotate-180': verSinAcceso }" aria-hidden="true" />
+            <button v-if="puedeGestionar && !formularioAbierto" type="button" class="ds-btn ds-btn--primary shrink-0" @click="nuevaInvitacion">
+              <UserPlusIcon class="h-5 w-5" aria-hidden="true" />
+              Invitar
             </button>
-            <ul v-if="verSinAcceso" class="adm-lista">
-              <li v-for="c in sinAcceso" :key="c.id" class="adm-fila">
-                <div class="adm-fila__principal">
-                  <span class="adm-avatar adm-avatar--sin" aria-hidden="true">{{ inicial(c.nombre_usuario || c.email_usuario) }}</span>
-                  <div class="min-w-0 flex-1">
-                    <p class="adm-fila__nombre">{{ c.nombre_usuario || c.email_usuario }}</p>
-                    <p class="adm-fila__dato">{{ c.estado === 'rechazada' ? 'Rechazó la invitación' : 'Se le quitó el acceso' }}</p>
-                  </div>
-                  <div v-if="puedeGestionar && accion?.id !== c.id" class="adm-fila__acciones">
-                    <button
-                      v-if="c.estado === 'revocada'"
-                      type="button"
-                      class="adm-icono"
-                      :aria-label="`Invitar de nuevo a ${c.email_usuario}`"
-                      title="Invitar de nuevo"
-                      :disabled="ocupado"
-                      @click="reinvitar(c)"
-                    >
-                      <ArrowPathIcon class="h-5 w-5" />
-                    </button>
-                    <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Borrar a ${c.email_usuario} de la lista`" title="Borrar de la lista" @click="accion = { id: c.id, modo: 'borrar' }">
-                      <TrashIcon class="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-                <div v-if="accion?.id === c.id && accion.modo === 'borrar'" class="adm-panel adm-panel--peligro">
-                  <p class="text-sm text-red-800 oscuro:text-red-300">¿Borrarlo de la lista? No se puede deshacer.</p>
-                  <div class="mt-2 flex gap-2">
-                    <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="accion = null">No</button>
-                    <button type="button" class="adm-boton-peligro flex-1" :disabled="ocupado" @click="eliminar(c, 'Borrado de la lista')">{{ ocupado ? 'Borrando…' : 'Sí, borrar' }}</button>
-                  </div>
-                </div>
-              </li>
-            </ul>
-          </section>
-        </div>
+          </div>
 
-        <!-- Invitar -->
-        <aside v-if="puedeGestionar" class="adm-seccion adm-invitar">
-          <!-- Recién invitado: el enlace para avisarle -->
-          <template v-if="recienInvitado">
-            <div class="flex items-center gap-3">
-              <span class="adm-avatar adm-avatar--listo" aria-hidden="true"><CheckIcon class="h-5 w-5" /></span>
-              <div class="min-w-0">
-                <h2 class="adm-seccion__titulo">Invitación creada</h2>
-                <p class="adm-fila__dato">{{ recienInvitado.email_usuario }} la verá al entrar a la app.</p>
+          <!-- Invitar -->
+          <div v-if="puedeGestionar && formularioAbierto" class="adm-panel adm-panel--invitar">
+            <!-- Recién invitado: el enlace para avisarle -->
+            <template v-if="recienInvitado">
+              <div class="flex items-center gap-3">
+                <span class="adm-avatar adm-avatar--listo" aria-hidden="true"><CheckIcon class="h-5 w-5" /></span>
+                <div class="min-w-0">
+                  <h3 class="adm-panel__titulo">Invitación creada</h3>
+                  <p class="adm-sub break-words">{{ recienInvitado.email_usuario }} la verá al entrar a la app.</p>
+                </div>
               </div>
-            </div>
-            <button type="button" class="btn-compartir w-full" @click="avisarWhatsApp(recienInvitado)">
-              <IconoWhatsApp class="w-5 h-5 flex-shrink-0" />
-              Avisarle por WhatsApp
-            </button>
-            <!-- Reserva si falla el menú de compartir: desde el `.catch` Safari bloquea el
-                 `window.open` (ya no hay toque), así que se ofrece un enlace para tocar. -->
-            <p v-if="reservaWhatsApp?.id === recienInvitado.id" class="mt-2 rounded-xl border border-amber-200 oscuro:border-amber-500/30 bg-amber-50 oscuro:bg-amber-500/15 px-3 py-2 text-sm text-amber-900 oscuro:text-amber-300" role="status">
-              No se pudo abrir el menú de compartir.
-              <a :href="reservaWhatsApp.url" target="_blank" rel="noopener" class="inline-flex min-h-11 touch-manipulation items-center font-semibold text-marca-tinta underline" @click="reservaWhatsApp = null">Abrir WhatsApp</a>
-            </p>
-            <button type="button" class="ds-btn ds-btn--secondary ds-btn--block" @click="copiarEnlace(recienInvitado)">
-              <CheckIcon v-if="copiado === recienInvitado.id" class="h-4 w-4" aria-hidden="true" />
-              <ClipboardDocumentIcon v-else class="h-4 w-4" aria-hidden="true" />
-              {{ copiado === recienInvitado.id ? 'Enlace copiado' : 'Copiar enlace' }}
-            </button>
-            <button type="button" class="adm-texto-boton" @click="nuevaInvitacion">Invitar a otra persona</button>
-          </template>
+              <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                <button type="button" class="btn-compartir" @click="avisarWhatsApp(recienInvitado)">
+                  <IconoWhatsApp class="h-5 w-5 flex-shrink-0" />
+                  Avisarle por WhatsApp
+                </button>
+                <button type="button" class="ds-btn ds-btn--secondary" @click="copiarEnlace(recienInvitado)">
+                  <CheckIcon v-if="copiado === recienInvitado.id" class="h-4 w-4" aria-hidden="true" />
+                  <ClipboardDocumentIcon v-else class="h-4 w-4" aria-hidden="true" />
+                  {{ copiado === recienInvitado.id ? 'Enlace copiado' : 'Copiar enlace' }}
+                </button>
+                <button type="button" class="adm-texto-boton" @click="nuevaInvitacion">Invitar a otra persona</button>
+                <button type="button" class="adm-texto-boton sm:ml-auto" @click="formularioAbierto = false">Cerrar</button>
+              </div>
+              <!-- Reserva si falla el menú de compartir: desde el `.catch` Safari bloquea el
+                   `window.open` (ya no hay toque), así que se ofrece un enlace para tocar. -->
+              <p v-if="reservaWhatsApp?.id === recienInvitado.id" class="mt-2 rounded-xl bg-alerta-suave px-3 py-2 text-sm text-alerta" role="status">
+                No se pudo abrir el menú de compartir.
+                <a :href="reservaWhatsApp.url" target="_blank" rel="noopener" class="inline-flex min-h-11 touch-manipulation items-center font-semibold text-marca-tinta underline" @click="reservaWhatsApp = null">Abrir WhatsApp</a>
+              </p>
+            </template>
 
-          <!-- Móvil: plegado tras un botón para no empujar el equipo hacia abajo -->
-          <template v-else>
-            <button type="button" class="adm-plegable adm-plegable--invitar" :aria-expanded="formularioAbierto" @click="formularioAbierto = !formularioAbierto">
-              <span class="adm-seccion__titulo"><UserPlusIcon class="h-5 w-5 text-[color:var(--brand-primary)] oscuro:text-marca-tinta" aria-hidden="true" /> Invitar a alguien</span>
-              <ChevronDownIcon class="h-5 w-5 text-slate-400 oscuro:text-texto-tenue transition-transform lg:hidden" :class="{ 'rotate-180': formularioAbierto }" aria-hidden="true" />
-            </button>
-            <form v-show="formularioAbierto || esEscritorio" class="space-y-4" @submit.prevent="invitar">
-              <div>
+            <form v-else class="space-y-5" @submit.prevent="invitar">
+              <h3 class="adm-panel__titulo">Invitar a alguien</h3>
+              <div class="sm:max-w-md">
                 <label for="adm-correo" class="ds-label">Correo de su cuenta en Natillerapp</label>
                 <input
                   id="adm-correo"
@@ -268,15 +105,179 @@
                   :class="{ 'ds-input--error': errorCorreo }"
                   @input="errorCorreo = ''"
                 />
-                <p v-if="errorCorreo" class="mt-1.5 text-sm text-red-700 oscuro:text-red-300" role="alert">{{ errorCorreo }}</p>
+                <p v-if="errorCorreo" class="mt-1.5 text-sm text-peligro" role="alert">{{ errorCorreo }}</p>
               </div>
               <EditorRol v-model:rol="invitacion.rol" v-model:niveles="invitacion.niveles" nombre-grupo="rol-nuevo" :permitir-co-admin="soyDueno" />
-              <button type="submit" class="btn-modal-primary w-full" :disabled="ocupado || !invitacion.email.trim()">
-                {{ ocupado ? 'Invitando…' : 'Invitar' }}
-              </button>
+              <div class="adm-botones">
+                <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="formularioAbierto = false">Cancelar</button>
+                <button type="submit" class="ds-btn ds-btn--primary" :disabled="ocupado || !invitacion.email.trim()">{{ ocupado ? 'Invitando…' : 'Enviar invitación' }}</button>
+              </div>
             </form>
-          </template>
-        </aside>
+          </div>
+
+          <ul class="adm-lista">
+            <!-- El dueño: no se edita ni se revoca desde aquí (se reasigna en Configuración) -->
+            <li class="adm-fila">
+              <div class="adm-fila__principal">
+                <span class="adm-avatar adm-avatar--dueno" aria-hidden="true">{{ inicial(admin.nombre || admin.email) }}</span>
+                <div class="min-w-0">
+                  <p class="adm-fila__nombre">{{ admin.nombre || admin.email || 'Dueño' }} <span v-if="soyDueno" class="adm-yo">Tú</span></p>
+                  <p v-if="admin.nombre" class="adm-fila__dato">{{ admin.email }}</p>
+                </div>
+                <div class="adm-fila__rol">
+                  <p class="adm-fila__rol-nombre">Dueño</p>
+                  <p class="adm-fila__permisos">Puede hacer todo</p>
+                </div>
+              </div>
+            </li>
+
+            <li v-for="c in activos" :key="c.id" class="adm-fila">
+              <div class="adm-fila__principal">
+                <span class="adm-avatar" aria-hidden="true">{{ inicial(c.nombre_usuario || c.email_usuario) }}</span>
+                <div class="min-w-0">
+                  <p class="adm-fila__nombre">
+                    {{ c.nombre_usuario || c.email_usuario }}
+                    <span v-if="esYo(c)" class="adm-yo">Tú</span>
+                  </p>
+                  <p v-if="c.nombre_usuario" class="adm-fila__dato">{{ c.email_usuario }}</p>
+                </div>
+                <div class="adm-fila__rol">
+                  <p class="adm-fila__rol-nombre">{{ ROLES[c.rol]?.nombre || c.rol }}</p>
+                  <p class="adm-fila__permisos">{{ resumenPermisos(c) }}</p>
+                </div>
+                <div v-if="accion?.id !== c.id" class="adm-fila__acciones">
+                  <!-- El dueño gestiona a todos; los demás no tocan co-administradores ni a sí mismos (igual que la base de datos) -->
+                  <template v-if="puedeGestionar && (soyDueno || (c.rol !== 'co_administrador' && !esYo(c)))">
+                    <button type="button" class="adm-icono" :aria-label="`Cambiar rol y permisos de ${c.nombre_usuario || c.email_usuario}`" title="Cambiar rol y permisos" @click="abrirEdicion(c)">
+                      <PencilSquareIcon class="h-5 w-5" />
+                    </button>
+                    <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Quitar el acceso a ${c.nombre_usuario || c.email_usuario}`" title="Quitar acceso" @click="accion = { id: c.id, modo: 'revocar' }">
+                      <NoSymbolIcon class="h-5 w-5" />
+                    </button>
+                  </template>
+                  <button v-else-if="esYo(c)" type="button" class="adm-salir" @click="accion = { id: c.id, modo: 'salir' }">Salir</button>
+                </div>
+              </div>
+
+              <!-- Cambiar rol y permisos -->
+              <div v-if="accion?.id === c.id && accion.modo === 'editar'" class="adm-panel space-y-5">
+                <EditorRol v-model:rol="edicion.rol" v-model:niveles="edicion.niveles" :nombre-grupo="`rol-${c.id}`" :permitir-co-admin="soyDueno" />
+                <div class="adm-botones">
+                  <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="accion = null">Cancelar</button>
+                  <button type="button" class="ds-btn ds-btn--primary" :disabled="ocupado" @click="guardarEdicion(c)">{{ ocupado ? 'Guardando…' : 'Guardar' }}</button>
+                </div>
+              </div>
+
+              <!-- Quitar acceso -->
+              <div v-else-if="accion?.id === c.id && accion.modo === 'revocar'" class="adm-panel adm-panel--peligro adm-confirmar">
+                <p class="text-sm font-semibold text-peligro">¿Quitarle el acceso? Podrás invitarlo de nuevo.</p>
+                <div class="adm-botones">
+                  <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="accion = null">Cancelar</button>
+                  <button type="button" class="adm-boton-peligro bg-red-700 text-white" :disabled="ocupado" @click="revocar(c)">{{ ocupado ? 'Quitando…' : 'Quitar acceso' }}</button>
+                </div>
+              </div>
+
+              <!-- Salirme (colaborador sobre su propia fila) -->
+              <div v-else-if="accion?.id === c.id && accion.modo === 'salir'" class="adm-panel adm-panel--peligro adm-confirmar">
+                <p class="text-sm font-semibold text-peligro">¿Salir de esta natillera? Dejarás de verla.</p>
+                <div class="adm-botones">
+                  <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="accion = null">Cancelar</button>
+                  <button type="button" class="adm-boton-peligro bg-red-700 text-white" :disabled="ocupado" @click="salirme(c)">{{ ocupado ? 'Saliendo…' : 'Salir' }}</button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Invitaciones pendientes -->
+        <section v-if="pendientes.length > 0" class="adm-tramo">
+          <h2 class="adm-tramo__titulo">Por aceptar</h2>
+          <ul class="adm-lista">
+            <li v-for="c in pendientes" :key="c.id" class="adm-fila">
+              <div class="adm-fila__principal">
+                <span class="adm-avatar adm-avatar--pendiente" aria-hidden="true"><ClockIcon class="h-5 w-5" /></span>
+                <div class="min-w-0">
+                  <p class="adm-fila__nombre">{{ c.email_usuario }}</p>
+                  <p class="adm-fila__dato">Invitado el {{ fecha(c.fecha_invitacion) }}</p>
+                </div>
+                <div class="adm-fila__rol">
+                  <p class="adm-fila__rol-nombre">{{ ROLES[c.rol]?.nombre || c.rol }}</p>
+                  <p class="adm-fila__permisos">{{ resumenPermisos(c) }}</p>
+                </div>
+                <div v-if="puedeGestionar && accion?.id !== c.id" class="adm-fila__acciones">
+                  <button type="button" class="adm-icono" :aria-label="`Copiar el enlace de invitación de ${c.email_usuario}`" title="Copiar enlace" @click="copiarEnlace(c)">
+                    <CheckIcon v-if="copiado === c.id" class="h-5 w-5" />
+                    <ClipboardDocumentIcon v-else class="h-5 w-5" />
+                  </button>
+                  <button type="button" class="adm-icono" :aria-label="`Avisar a ${c.email_usuario} por WhatsApp`" title="Avisar por WhatsApp" @click="avisarWhatsApp(c)">
+                    <IconoWhatsApp class="h-5 w-5 flex-shrink-0" />
+                  </button>
+                  <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Cancelar la invitación de ${c.email_usuario}`" title="Cancelar invitación" @click="accion = { id: c.id, modo: 'cancelar' }">
+                    <XMarkIcon class="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+              <!-- Reserva si falla el menú de compartir: desde el `.catch` Safari bloquea el
+                   `window.open` (ya no hay toque), así que se ofrece un enlace para tocar. -->
+              <p v-if="reservaWhatsApp?.id === c.id" class="mt-2 rounded-xl bg-alerta-suave px-3 py-2 text-sm text-alerta" role="status">
+                No se pudo abrir el menú de compartir.
+                <a :href="reservaWhatsApp.url" target="_blank" rel="noopener" class="inline-flex min-h-11 touch-manipulation items-center font-semibold text-marca-tinta underline" @click="reservaWhatsApp = null">Abrir WhatsApp</a>
+              </p>
+              <div v-if="accion?.id === c.id && accion.modo === 'cancelar'" class="adm-panel adm-panel--peligro adm-confirmar">
+                <p class="text-sm font-semibold text-peligro">¿Cancelar esta invitación? El enlace dejará de servir.</p>
+                <div class="adm-botones">
+                  <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="accion = null">No</button>
+                  <button type="button" class="adm-boton-peligro bg-red-700 text-white" :disabled="ocupado" @click="eliminar(c, 'Invitación cancelada')">{{ ocupado ? 'Cancelando…' : 'Sí, cancelar' }}</button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Sin acceso: revocados y rechazados, plegado para no estorbar -->
+        <section v-if="sinAcceso.length > 0" class="adm-tramo">
+          <button type="button" class="adm-plegable" :aria-expanded="verSinAcceso" @click="verSinAcceso = !verSinAcceso">
+            <span class="adm-tramo__titulo">Sin acceso ({{ sinAcceso.length }})</span>
+            <ChevronDownIcon class="h-5 w-5 text-texto-suave transition-transform" :class="{ 'rotate-180': verSinAcceso }" aria-hidden="true" />
+          </button>
+          <ul v-if="verSinAcceso" class="adm-lista">
+            <li v-for="c in sinAcceso" :key="c.id" class="adm-fila">
+              <div class="adm-fila__principal">
+                <span class="adm-avatar" aria-hidden="true">{{ inicial(c.nombre_usuario || c.email_usuario) }}</span>
+                <div class="min-w-0">
+                  <p class="adm-fila__nombre">{{ c.nombre_usuario || c.email_usuario }}</p>
+                  <p v-if="c.nombre_usuario" class="adm-fila__dato">{{ c.email_usuario }}</p>
+                </div>
+                <div class="adm-fila__rol">
+                  <p class="adm-fila__permisos">{{ c.estado === 'rechazada' ? 'Rechazó la invitación' : 'Se le quitó el acceso' }}</p>
+                </div>
+                <div v-if="puedeGestionar && accion?.id !== c.id" class="adm-fila__acciones">
+                  <button
+                    v-if="c.estado === 'revocada'"
+                    type="button"
+                    class="adm-icono"
+                    :aria-label="`Invitar de nuevo a ${c.email_usuario}`"
+                    title="Invitar de nuevo"
+                    :disabled="ocupado"
+                    @click="reinvitar(c)"
+                  >
+                    <ArrowPathIcon class="h-5 w-5" />
+                  </button>
+                  <button type="button" class="adm-icono adm-icono--peligro" :aria-label="`Borrar a ${c.email_usuario} de la lista`" title="Borrar de la lista" @click="accion = { id: c.id, modo: 'borrar' }">
+                    <TrashIcon class="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+              <div v-if="accion?.id === c.id && accion.modo === 'borrar'" class="adm-panel adm-panel--peligro adm-confirmar">
+                <p class="text-sm font-semibold text-peligro">¿Borrarlo de la lista? No se puede deshacer.</p>
+                <div class="adm-botones">
+                  <button type="button" class="ds-btn ds-btn--secondary" :disabled="ocupado" @click="accion = null">No</button>
+                  <button type="button" class="adm-boton-peligro bg-red-700 text-white" :disabled="ocupado" @click="eliminar(c, 'Borrado de la lista')">{{ ocupado ? 'Borrando…' : 'Sí, borrar' }}</button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </section>
       </div>
     </template>
   </div>
@@ -336,24 +337,11 @@ const nombreNatillera = computed(() =>
   natillerasStore.natilleraActual?.id === id ? natillerasStore.natilleraActual.nombre : ''
 )
 
-// El formulario se abre solo en escritorio (hay espacio a la derecha); en móvil va plegado.
-const esEscritorio = ref(false)
-let consulta = null
-const alCambiarAncho = () => { esEscritorio.value = !!consulta?.matches }
-
 // ─── Listas ───
 const colaboradores = computed(() => colaboradoresStore.colaboradores || [])
 const activos = computed(() => colaboradores.value.filter(c => c.estado === 'aceptada'))
 const pendientes = computed(() => colaboradores.value.filter(c => c.estado === 'pendiente'))
 const sinAcceso = computed(() => colaboradores.value.filter(c => c.estado === 'revocada' || c.estado === 'rechazada'))
-const conteoRoles = computed(() =>
-  Object.entries(ROLES)
-    .map(([rol, r]) => {
-      const cantidad = activos.value.filter(c => c.rol === rol).length
-      return { rol, cantidad, texto: cantidad === 1 ? r.uno.toLowerCase() : r.varios.toLowerCase() }
-    })
-    .filter(r => r.cantidad > 0)
-)
 
 const inicial = texto => (texto || '?').trim().charAt(0).toUpperCase()
 const fecha = f => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : '')
@@ -557,10 +545,6 @@ async function cargarAdmin(adminId) {
 }
 
 onMounted(async () => {
-  consulta = window.matchMedia('(min-width: 1024px)')
-  alCambiarAncho()
-  consulta.addEventListener?.('change', alCambiarAncho)
-
   const necesitaNatillera = natillerasStore.natilleraActual?.id !== id
   const [{ data: { user } }] = await Promise.all([
     supabase.auth.getUser(),
@@ -580,91 +564,32 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  consulta?.removeEventListener?.('change', alCambiarAncho)
   clearTimeout(temporizadorCopiado)
 })
 </script>
 
 <style scoped>
-/* ─── Resumen ─── */
-.adm-resumen {
-  padding: 1rem 1.125rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--surface-divider);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
+.adm-hoja {
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 1.375rem;
+  background: var(--superficie-tarjeta);
+  box-shadow: var(--shadow-sm);
 }
-.adm-resumen__cifras {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 1rem;
-  margin: 0.625rem 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.8125rem;
-  color: #475569;
-}
-.adm-resumen__cifras li { display: inline-flex; align-items: center; gap: 0.375rem; }
-.adm-resumen__cifras strong { color: #0f172a; }
-.adm-punto { width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: #cbd5e1; }
-.adm-punto--dueno { background: var(--brand-primary); }
-.adm-punto--co_administrador { background: #16a34a; }
-.adm-punto--colaborador { background: #1d4ed8; }
-.adm-punto--visor { background: #94a3b8; }
-.adm-punto--pendiente { background: #d97706; }
-
-/* ─── Cuerpo: una columna en móvil (con orden propio), dos desde 1024 px ─── */
-.adm-cuerpo { display: flex; flex-direction: column; gap: 1.25rem; }
-.adm-cuerpo__listas { display: contents; }
-.adm-invitar { order: 1; }
-.adm-seccion--equipo { order: 2; }
-.adm-seccion--pendientes { order: 3; }
-.adm-seccion--sin { order: 4; }
-@media (min-width: 1024px) {
-  .adm-cuerpo {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    align-items: start;
-    gap: 1.5rem;
-  }
-  .adm-cuerpo__listas { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
-  .adm-invitar { position: sticky; top: 1rem; }
-}
-
-/* ─── Secciones ─── */
-.adm-seccion {
-  padding: 1rem 1.125rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--surface-divider);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
-}
-@media (min-width: 640px) {
-  .adm-seccion { padding: 1.25rem; }
-}
-.adm-seccion--pendientes { border-color: rgba(180, 83, 9, 0.25); background: #fffbeb; }
-.adm-seccion__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.adm-seccion__titulo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+.adm-cabeza { display: flex; align-items: center; gap: 1rem; padding-bottom: 0.75rem; }
+.adm-titulo {
   font-family: var(--font-display);
-  font-size: 1.0625rem;
-  font-weight: 800;
-  color: #0f172a;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--texto-fuerte);
 }
-.adm-conteo {
-  min-width: 1.5rem;
-  padding: 0.0625rem 0.5rem;
-  border-radius: 9999px;
-  background: #f1f5f9;
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-align: center;
-  color: #475569;
-}
-.adm-conteo--pendiente { background: #fef3c7; color: #92400e; }
+.adm-sub { margin-top: 0.125rem; font-size: 0.875rem; line-height: 1.4; color: var(--texto-secundario); }
+
+/* ─── Tramos de la lista: por aceptar y sin acceso ─── */
+.adm-tramo { margin-top: 0.5rem; padding-top: 1.25rem; border-top: 1px solid var(--borde); }
+.adm-tramo__titulo { font-family: var(--font-display); font-size: 1.0625rem; font-weight: 800; color: var(--texto-fuerte); }
 .adm-plegable {
   display: flex;
   width: 100%;
@@ -672,20 +597,27 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  margin-block: -0.5rem;
   text-align: left;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-@media (min-width: 1024px) {
-  /* En escritorio el formulario siempre está abierto: el título deja de ser botón */
-  .adm-plegable--invitar { pointer-events: none; }
-}
+.adm-plegable:focus-visible { outline: 2px solid var(--marca-tinta); outline-offset: 2px; border-radius: 0.5rem; }
 
-/* ─── Filas ─── */
-.adm-lista { margin: 0.5rem 0 0; padding: 0; list-style: none; }
-.adm-fila { padding: 0.75rem 0; list-style: none; }
-.adm-fila + .adm-fila { border-top: 1px solid var(--surface-divider); }
-.adm-fila__principal { display: flex; align-items: center; gap: 0.75rem; }
+/* ─── Filas ───
+   Móvil: persona y acciones arriba, rol debajo. Desde 768 px, columnas alineadas entre
+   filas: la de acciones mide siempre lo mismo (tres iconos), tenga la fila los que tenga. */
+.adm-lista { margin: 0; padding: 0; list-style: none; }
+.adm-fila { padding-block: 0.875rem; list-style: none; }
+.adm-fila + .adm-fila { border-top: 1px solid var(--borde); }
+.adm-fila__principal {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+.adm-fila__rol { grid-column: 2 / -1; grid-row: 2; min-width: 0; }
+.adm-fila__acciones { display: flex; grid-column: 3; grid-row: 1; justify-content: flex-end; }
 .adm-avatar {
   display: inline-flex;
   width: 2.5rem;
@@ -694,30 +626,28 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: #e2e8f0;
+  background: var(--superficie-hundida);
   font-family: var(--font-display);
   font-weight: 800;
-  color: #475569;
+  color: var(--texto-secundario);
 }
-.adm-avatar--dueno { background: var(--brand-primary); color: #fff; }
-.adm-avatar--co_administrador { background: #dcfce7; color: #166534; }
-.adm-avatar--colaborador { background: #dbeafe; color: #1e40af; }
-.adm-avatar--pendiente { background: #fef3c7; color: #92400e; }
-.adm-avatar--listo { background: #dcfce7; color: #166534; }
-.adm-fila__nombre { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; color: #0f172a; overflow-wrap: anywhere; }
-.adm-fila__dato { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; color: #64748b; }
-.adm-fila__permisos { margin-top: 0.125rem; font-size: 0.75rem; color: #475569; }
+.adm-avatar--dueno { background: var(--marca); color: #fff; }
+.adm-avatar--pendiente { background: var(--alerta-suave); color: var(--alerta); }
+.adm-avatar--listo { background: var(--exito-suave); color: var(--exito); }
+.adm-fila__nombre { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; color: var(--texto-fuerte); overflow-wrap: anywhere; }
+.adm-fila__dato { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; color: var(--texto-secundario); }
+.adm-fila__rol-nombre { font-size: 0.875rem; font-weight: 700; color: var(--texto-medio); }
+.adm-fila__permisos { font-size: 0.8125rem; line-height: 1.4; color: var(--texto-secundario); }
 .adm-yo {
   margin-left: 0.25rem;
   padding: 0.0625rem 0.4375rem;
   border-radius: 9999px;
-  background: var(--brand-primary-soft);
-  font-size: 0.625rem;
+  background: var(--marca-suave);
+  font-size: 0.6875rem;
   font-weight: 700;
-  color: var(--brand-primary);
+  color: var(--marca-tinta);
   vertical-align: middle;
 }
-.adm-fila__acciones { display: flex; flex-shrink: 0; gap: 0.125rem; }
 .adm-icono {
   display: inline-flex;
   width: 2.75rem;
@@ -725,77 +655,63 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  color: var(--brand-primary);
+  color: var(--texto-secundario);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.adm-icono:hover { background: var(--brand-primary-soft); }
+.adm-icono:hover { background: var(--marca-suave); color: var(--marca-tinta); }
+.adm-icono--peligro:hover { background: var(--peligro-suave); color: var(--peligro); }
+.adm-icono:focus-visible { outline: 2px solid var(--marca-tinta); outline-offset: -2px; }
 .adm-icono:disabled { opacity: 0.5; }
-.adm-icono--peligro { color: #b91c1c; }
-.adm-icono--peligro:hover { background: #fef2f2; }
 .adm-salir {
   min-height: 2.75rem;
   padding: 0 0.875rem;
   border-radius: 9999px;
-  background: #fef2f2;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 700;
-  color: #b91c1c;
+  color: var(--peligro);
   touch-action: manipulation;
 }
+.adm-salir:hover { background: var(--peligro-suave); }
 
 /* ─── Paneles en línea ─── */
-.adm-panel { margin-top: 0.75rem; padding: 0.875rem; border-radius: 0.875rem; background: #f4f8f5; }
-.adm-panel--peligro { background: #fef2f2; }
+.adm-panel { margin-top: 0.875rem; padding: 1rem; border-radius: 1rem; background: var(--superficie-hundida); }
+.adm-panel--invitar { margin-block: 0.25rem 0.5rem; }
+.adm-panel--peligro { background: var(--peligro-suave); }
+.adm-panel__titulo { font-family: var(--font-display); font-size: 1.0625rem; font-weight: 800; color: var(--texto-fuerte); }
+.adm-confirmar { display: flex; flex-direction: column; gap: 0.75rem; }
+.adm-botones { display: flex; gap: 0.5rem; }
+.adm-botones > button { flex: 1 1 auto; min-height: 2.75rem; padding-inline: 1rem; white-space: nowrap; }
 .adm-boton-peligro {
   display: inline-flex;
-  min-height: 3rem;
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: #b91c1c;
+  font-size: 0.9375rem;
   font-weight: 700;
-  color: #fff;
   touch-action: manipulation;
 }
 .adm-boton-peligro:disabled { opacity: 0.5; }
-
-/* ─── Invitar ─── */
-.adm-invitar { display: flex; flex-direction: column; gap: 0.875rem; }
 .adm-texto-boton {
   min-height: 2.75rem;
+  padding-inline: 0.75rem;
   font-size: 0.875rem;
   font-weight: 700;
-  color: var(--brand-primary);
+  color: var(--marca-tinta);
   touch-action: manipulation;
 }
-
-/* Modo oscuro: solo lo que cambia (skill natillerapp-modo-oscuro §2.5). Los puntos de
-   rol (colores sólidos), el avatar del dueño y el botón rojo relleno valen igual. */
-:where([data-tema=oscuro]) .adm-resumen__cifras { color: var(--texto-secundario); }
-:where([data-tema=oscuro]) .adm-resumen__cifras strong { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .adm-seccion--pendientes { border-color: var(--alerta-borde); background: var(--alerta-suave); }
-:where([data-tema=oscuro]) .adm-seccion__titulo { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .adm-conteo { background: var(--superficie-hundida); color: var(--texto-secundario); }
-:where([data-tema=oscuro]) .adm-conteo--pendiente { background: var(--alerta-suave); color: var(--alerta); }
-:where([data-tema=oscuro]) .adm-avatar { background: var(--superficie-hundida); color: var(--texto-secundario); }
-:where([data-tema=oscuro]) .adm-avatar--dueno { background: var(--brand-primary); color: #fff; }
-:where([data-tema=oscuro]) .adm-avatar--co_administrador,
-:where([data-tema=oscuro]) .adm-avatar--listo { background: var(--exito-suave); color: var(--exito); }
-:where([data-tema=oscuro]) .adm-avatar--colaborador { background: var(--info-suave); color: var(--info); }
-:where([data-tema=oscuro]) .adm-avatar--pendiente { background: var(--alerta-suave); color: var(--alerta); }
-:where([data-tema=oscuro]) .adm-fila__nombre { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .adm-fila__dato { color: var(--texto-suave); }
-:where([data-tema=oscuro]) .adm-fila__permisos { color: var(--texto-secundario); }
-:where([data-tema=oscuro]) .adm-salir { color: var(--peligro); }
-:where([data-tema=oscuro]) .adm-panel { background: var(--superficie-suave); }
-:where([data-tema=oscuro]) .adm-panel--peligro { background: var(--peligro-suave); }
-:where([data-tema=oscuro]) .adm-yo { background: var(--marca-suave); color: var(--marca-tinta); }
-:where([data-tema=oscuro]) .adm-icono,
-:where([data-tema=oscuro]) .adm-texto-boton { color: var(--marca-tinta); }
-:where([data-tema=oscuro]) .adm-icono:hover { background: var(--marca-suave); }
-/* Después de .adm-icono: misma especificidad, gana el que va último */
-:where([data-tema=oscuro]) .adm-icono--peligro { color: var(--peligro); }
-:where([data-tema=oscuro]) .adm-icono--peligro:hover,
-:where([data-tema=oscuro]) .adm-salir { background: var(--peligro-suave); }
+@media (min-width: 640px) {
+  .adm-panel { padding: 1.25rem; }
+  .adm-botones { justify-content: flex-end; }
+  .adm-botones > button { flex: none; min-width: 8rem; }
+  .adm-confirmar { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+@media (min-width: 768px) {
+  .adm-fila__principal { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 1.15fr) 8.25rem; column-gap: 1rem; }
+  .adm-fila__rol { grid-column: 3; grid-row: 1; }
+  .adm-fila__acciones { grid-column: 4; }
+}
+@media (min-width: 1024px) {
+  .adm-hoja { padding: 1.625rem 2rem; }
+}
 </style>

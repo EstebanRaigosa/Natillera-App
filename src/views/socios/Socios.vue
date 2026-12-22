@@ -2720,6 +2720,7 @@ import ComprobanteRetiroSocio from '../../components/estado/ComprobanteRetiroSoc
 import { calcularCierreNatillera } from '../../composables/useCierreNatillera'
 import { cargarDeudaPrestamosSocio, registrarAbonoPrestamo, revertirAbonoPrestamo } from '../../composables/usePagoPrestamo'
 import { multaGuardada } from '../../utils/calculoSanciones'
+import { esSocioRetirado } from '../../utils/socioRetirado.js'
 import { formatoPeriodoCuota } from '../../composables/useEstadoSocio'
 import { EVENTO_SOLICITUDES, EVENTO_SOLICITUDES_CAMBIO } from '../../composables/useSolicitudesVinculo'
 import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../../composables/useAuditoria'
@@ -5977,7 +5978,12 @@ async function fetchPrestamosEnMora() {
       return
     }
 
-    const socioNatilleraIds = sociosNatilleraData.map(s => s.id)
+    // Los préstamos de un retirado no cuentan como mora de la natillera
+    const socioNatilleraIds = sociosNatilleraData.filter(s => !esSocioRetirado(s)).map(s => s.id)
+    if (socioNatilleraIds.length === 0) {
+      prestamosEnMora.value = []
+      return
+    }
 
     // Un solo request con nested select (antes: 3 queries secuenciales)
     const { data: prestamos, error: prestamosErr } = await supabase
@@ -6065,6 +6071,8 @@ const sociosConCuotasEnMora = computed(() => {
   
   cuotas.forEach(cuota => {
     if (cuota.estado !== 'mora') return
+    // Un retirado no está «en mora»: para la natillera ya no existe
+    if (esSocioRetirado(cuota.socio_natillera)) return
     
     const socioId = cuota.socio_natillera_id
     if (!socioId) return

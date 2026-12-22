@@ -1,1345 +1,567 @@
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <!-- Page header (DS) -->
-    <header class="ds-page-header">
+  <div class="mx-auto max-w-[70rem] space-y-4 lg:space-y-6">
+    <!-- Escritorio: título de la página. En móvil lo lleva la cabecera verde de la hoja. -->
+    <header class="ds-page-header hidden lg:block">
       <div class="ds-page-header__row">
         <div class="ds-page-header__lead">
           <BackButton :to="`/natilleras/${id}`" :inline="true" />
           <div class="ds-page-header__icon">
-            <Cog6ToothIcon class="w-5 h-5 sm:w-6 sm:h-6" />
+            <Cog6ToothIcon class="w-6 h-6" />
           </div>
           <div class="min-w-0 flex-1">
             <h1 class="ds-page-header__title">Configuración</h1>
-            <p class="ds-page-header__sub hidden sm:block">Configura el período, días de gracia y reglas de esta natillera</p>
+            <p class="ds-page-header__sub truncate">{{ natillera?.nombre || 'Reglas de esta natillera' }}</p>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- Opciones de configuración con contenido expandible -->
     <div class="space-y-4">
-      
-      <!-- === CONFIGURACIÓN GENERAL === -->
-      <div class="space-y-3">
-      <button
-        @click="seccionActiva = seccionActiva === 'basica' ? null : 'basica'"
-        :class="[
-            'w-full relative overflow-hidden rounded-2xl border transition-all duration-300 touch-manipulation',
-          seccionActiva === 'basica'
-              ? 'bg-[var(--brand-primary)] border-transparent shadow-lg max-sm:rounded-b-none max-sm:shadow-none'
-              : 'bg-superficie-tarjeta border-borde shadow-sm hover:border-borde-fuerte hover:shadow-md'
-          ]"
-        >
-          <div class="relative p-4 sm:p-5 flex items-center gap-4">
-            <div :class="['w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0', seccionActiva === 'basica' ? 'bg-white/20' : 'bg-[var(--brand-primary-soft)]']">
-              <CurrencyDollarIcon :class="['w-6 h-6', seccionActiva === 'basica' ? 'text-white' : 'text-[var(--brand-primary)]']" />
+      <!-- Guardando: caja de carga flotante (carga/CargaCaja.vue) -->
+      <CargaCaja :visible="guardandoBasica" flotante texto="Guardando configuración" detalle="Un momento" />
+
+      <!--
+        Menú de secciones + detalle en una sola hoja.
+        Desde lg van lado a lado. Por debajo no caben: sin `?seccion=` se ve la lista y con
+        ella el detalle. Al vivir en la URL, el gesto «atrás» del teléfono vuelve a la lista.
+      -->
+      <div class="cfg-hoja">
+        <nav class="cfg-menu" :class="{ 'max-lg:hidden': seccionElegida }" aria-label="Secciones de configuración">
+          <div class="cfg-menu__fijo">
+            <div class="cfg-cabecera">
+              <button type="button" class="cfg-cabecera__volver" aria-label="Volver a la natillera" @click="router.push(`/natilleras/${id}`)">
+                <ChevronLeftIcon class="h-6 w-6" aria-hidden="true" />
+              </button>
+              <div class="min-w-0">
+                <h1 class="cfg-cabecera__titulo">Configuración</h1>
+                <p class="cfg-cabecera__sub truncate">{{ natillera?.nombre }}</p>
+              </div>
+            </div>
+            <div class="hidden px-3 pb-3 lg:block">
+              <p class="font-display text-[1.0625rem] font-extrabold text-texto-fuerte">¿Qué quieres configurar?</p>
+              <p class="mt-0.5 text-[0.8125rem] text-texto-secundario">Elige una sección para editarla.</p>
+            </div>
+            <div class="cfg-menu__lista">
+              <button
+                v-for="seccion in SECCIONES"
+                :key="seccion.value"
+                type="button"
+                class="cfg-item"
+                :class="{ 'is-activo': tabGeneralActiva === seccion.value }"
+                :aria-current="tabGeneralActiva === seccion.value ? 'true' : undefined"
+                @click="irASeccion(seccion.value)"
+              >
+                <span class="cfg-item__icono"><component :is="seccion.icono" class="h-5 w-5" aria-hidden="true" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="cfg-item__titulo">{{ seccion.titulo }}</span>
+                  <span class="cfg-item__valor">{{ resumenSecciones[seccion.value] }}</span>
+                </span>
+                <ChevronRightIcon class="cfg-item__flecha" aria-hidden="true" />
+              </button>
+              <!-- Abre otra página, por eso va separada. También en escritorio: la barra lateral puede estar oculta -->
+              <router-link :to="{ name: 'AdministradoresNatillera', params: { id } }" class="cfg-item cfg-item--aparte">
+                <span class="cfg-item__icono"><UserGroupIcon class="h-5 w-5" aria-hidden="true" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="cfg-item__titulo">Administradores</span>
+                  <span class="cfg-item__valor">Quién entra y qué puede hacer</span>
+                </span>
+                <ChevronRightIcon class="cfg-item__flecha" aria-hidden="true" />
+              </router-link>
+            </div>
           </div>
-            <div class="flex-1 text-left min-w-0">
-              <h3 :class="['text-lg font-display font-bold', seccionActiva === 'basica' ? 'text-white' : 'text-texto']">
-            Configuración General
-          </h3>
-              <p :class="['text-sm', seccionActiva === 'basica' ? 'text-white/80' : 'text-texto-suave']">
-                Período, cierre, sanciones y datos básicos
-          </p>
-          </div>
-            <div :class="['w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0', seccionActiva === 'basica' ? 'bg-white/20' : 'bg-superficie-hundida']">
-              <ChevronDownIcon :class="['w-5 h-5 transition-transform duration-300', seccionActiva === 'basica' ? 'text-white rotate-180' : 'text-texto-suave']" />
-          </div>
-        </div>
-      </button>
+        </nav>
 
-        <!-- Contenido Información Básica -->
-    <Transition
-          enter-active-class="transition duration-300 ease-out"
-          enter-from-class="opacity-0 -translate-y-2"
-      enter-to-class="opacity-100 translate-y-0"
-          leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100 translate-y-0"
-          leave-to-class="opacity-0 -translate-y-2"
-        >
-          <!--
-            En móvil el panel continúa el botón verde de la sección: la barra de pestañas va
-            sobre el mismo verde y debajo sube una hoja blanca con los apartados en acordeón
-            y el botón de guardar al final (estilos en el bloque «Móvil: hoja» del CSS).
-            Desde sm vuelve a ser un panel colgado del botón, con su barra a la izquierda.
-          -->
-          <div v-if="seccionActiva === 'basica'" class="relative max-sm:-mt-3 sm:overflow-hidden sm:bg-superficie-tarjeta sm:rounded-2xl sm:shadow-sm sm:border sm:border-borde sm:ml-6">
-            <div class="absolute top-0 left-0 hidden w-1 h-full bg-[var(--brand-primary)] sm:block"></div>
-            <div class="relative sm:p-6 space-y-4">
-              <!-- Guardando: caja de carga flotante (carga/CargaCaja.vue) -->
-              <CargaCaja :visible="guardandoBasica" flotante texto="Guardando configuración" detalle="Un momento" />
-
-              <!--
-                Pestañas de Configuración General con el segmentado del design system
-                (`ds-segmented`), el mismo control que usan Cuotas y el resto de la app.
-                Antes eran cinco botones repetidos con paleta propia por pestaña.
-              -->
-              <div class="cfg-tabs">
-                <!-- La barra es quien ancla las sombras: si las anclara el contenedor de
-                     fuera, el degradado se estiraría sobre el contenido de la pestaña. -->
-                <div class="cfg-tabs__barra">
-                <div
-                  ref="listaTabsGeneral"
-                  class="ds-segmented cfg-tabs__lista"
-                  role="tablist"
-                  aria-label="Secciones de configuración general"
-                  @scroll.passive="programarSombraTabs"
-                >
-                  <button
-                    v-for="tab in TABS_GENERAL"
-                    :key="tab.value"
-                    type="button"
-                    role="tab"
-                    :data-tab="tab.value"
-                    :aria-selected="tabGeneralActiva === tab.value"
-                    :class="['ds-segmented__opt inline-flex items-center gap-1.5', tabGeneralActiva === tab.value ? 'is-selected' : '']"
-                    @click="seleccionarTabGeneral(tab.value, $event)"
-                  >
-                    <component :is="tab.icono" class="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                    <span class="sm:hidden">{{ tab.corto }}</span>
-                    <span class="hidden sm:inline">{{ tab.largo }}</span>
-                  </button>
-                </div>
-                <!--
-                  En móvil no caben las cinco pestañas. Un degradado solo no se entiende:
-                  estas flechas aparecen cuando queda fila por su lado y además desplazan
-                  al tocarlas, así que la señal y la acción son la misma cosa.
-                -->
-                <Transition name="cfg-flecha">
-                  <button
-                    v-show="hayMasTabsIzquierda"
-                    type="button"
-                    class="cfg-tabs__flecha cfg-tabs__flecha--izq"
-                    aria-label="Ver pestañas anteriores"
-                    @click="desplazarTabs(-1)"
-                  >
-                    <ChevronLeftIcon class="cfg-tabs__flecha-icono w-4 h-4" />
-                  </button>
-                </Transition>
-                <Transition name="cfg-flecha">
-                  <button
-                    v-show="hayMasTabsDerecha"
-                    type="button"
-                    class="cfg-tabs__flecha"
-                    aria-label="Ver más pestañas"
-                    @click="desplazarTabs(1)"
-                  >
-                    <ChevronRightIcon class="cfg-tabs__flecha-icono w-4 h-4" />
-                  </button>
-                </Transition>
-                </div>
-
-                <p v-show="hayMasTabsDerecha || hayMasTabsIzquierda" class="cfg-tabs__pista sm:hidden">
-                  Desliza para ver más pestañas
-                </p>
-
-                <!-- Contenido: sin caja propia, para que se lea como parte de la pestaña -->
-                <div class="cfg-tabs__panel">
-              <!-- Tab Información básica -->
-              <div v-if="tabGeneralActiva === 'basica'" class="cfg-tab space-y-5">
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('identidad') }">
-                  <header class="cfg-card__header" @click="alternarApartado('identidad')">
-                    <span class="cfg-card__icono">
-                      <UserGroupIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Identidad</p>
-                      <h3 class="cfg-card__titulo">Nombre y descripción</h3>
-                      <p class="cfg-card__sub">Cómo ven la natillera los socios.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.identidad }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('identidad')" aria-label="Mostrar u ocultar nombre y descripción" @click.stop="alternarApartado('identidad')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                  <div class="cfg-card__body space-y-4">
-                    <div>
-                      <label class="ds-label" for="cfg-nombre">Nombre de la natillera *</label>
-                      <input
-                        id="cfg-nombre"
-                        v-model="configBasica.nombre"
-                        type="text"
-                        class="ds-input"
-                        placeholder="Ej: Natillera Familiar 2026"
-                        :disabled="esVisor"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <div class="flex items-baseline justify-between gap-2">
-                        <label class="ds-label" for="cfg-descripcion">Descripción</label>
-                        <span class="text-xs text-texto-tenue tabular-nums">
-                          {{ (configBasica.descripcion || '').length }}/200
-                        </span>
-                      </div>
-                      <textarea
-                        id="cfg-descripcion"
-                        v-model="configBasica.descripcion"
-                        class="ds-input min-h-[96px]"
-                        maxlength="200"
-                        placeholder="Para qué es esta natillera, quién participa…"
-                        :disabled="esVisor"
-                      ></textarea>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('ritmo') }">
-                  <header class="cfg-card__header" @click="alternarApartado('ritmo')">
-                    <span class="cfg-card__icono">
-                      <ArrowPathIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Ritmo</p>
-                      <h3 class="cfg-card__titulo">Periodicidad e inicio</h3>
-                      <p class="cfg-card__sub">Cada cuánto se cobra y desde cuándo.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.ritmo }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('ritmo')" aria-label="Mostrar u ocultar periodicidad e inicio" @click.stop="alternarApartado('ritmo')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                  <!-- En escritorio, periodicidad y fecha lado a lado; en móvil, una debajo de otra. -->
-                  <div class="cfg-card__body grid grid-cols-1 gap-5 sm:grid-cols-2 sm:items-start">
-                    <div>
-                      <label class="ds-label" id="etiqueta-periodicidad">Periodicidad *</label>
-                      <!-- Mismo desplegable propio que «Tipo de sanción»: con icono y ayuda. -->
-                      <div class="cfg-select" ref="selectPeriodicidad">
-                        <button
-                          type="button"
-                          class="cfg-select__trigger"
-                          :class="{ 'is-open': menuPeriodicidad }"
-                          aria-haspopup="listbox"
-                          :aria-expanded="menuPeriodicidad"
-                          aria-labelledby="etiqueta-periodicidad"
-                          :disabled="esVisor"
-                          @click="menuPeriodicidad = !menuPeriodicidad"
-                        >
-                          <span class="cfg-select__icono">
-                            <component :is="periodicidadActiva.icono" class="w-5 h-5" aria-hidden="true" />
-                          </span>
-                          <span class="cfg-select__texto">
-                            <span class="cfg-select__titulo">{{ periodicidadActiva.label }}</span>
-                            <span class="cfg-select__ayuda">{{ periodicidadActiva.ayuda }}</span>
-                          </span>
-                          <ChevronDownIcon class="cfg-select__chevron" aria-hidden="true" />
-                        </button>
-
-                        <Transition name="cfg-select">
-                          <ul v-if="menuPeriodicidad" class="cfg-select__menu" role="listbox" :aria-activedescendant="'periodicidad-' + configBasica.periodicidad">
-                            <li
-                              v-for="opcion in OPCIONES_PERIODICIDAD"
-                              :key="opcion.value"
-                              :id="'periodicidad-' + opcion.value"
-                              role="option"
-                              :aria-selected="configBasica.periodicidad === opcion.value"
-                              :class="['cfg-select__opcion', configBasica.periodicidad === opcion.value ? 'is-selected' : '']"
-                              tabindex="0"
-                              @click="elegirPeriodicidad(opcion.value)"
-                              @keydown.enter.prevent="elegirPeriodicidad(opcion.value)"
-                              @keydown.space.prevent="elegirPeriodicidad(opcion.value)"
-                            >
-                              <span class="cfg-select__icono">
-                                <component :is="opcion.icono" class="w-5 h-5" aria-hidden="true" />
-                              </span>
-                              <span class="cfg-select__texto">
-                                <span class="cfg-select__titulo">{{ opcion.label }}</span>
-                                <span class="cfg-select__ayuda">{{ opcion.ayuda }}</span>
-                              </span>
-                              <CheckIcon v-if="configBasica.periodicidad === opcion.value" class="w-4 h-4 shrink-0 text-[color:var(--brand-primary)] oscuro:text-marca-tinta" aria-hidden="true" />
-                            </li>
-                          </ul>
-                        </Transition>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="ds-label" for="cfg-fecha-inicio">Fecha de inicio *</label>
-                      <input
-                        id="cfg-fecha-inicio"
-                        v-model="configBasica.fecha_inicio"
-                        type="date"
-                        class="ds-input w-full sm:min-h-[3.5rem]"
-                        :disabled="esVisor"
-                        required
-                      />
-                      <p class="text-xs text-texto-suave mt-2">
-                        Fecha en que inició o iniciará la natillera.
-                      </p>
-                    </div>
-                  </div>
-                </section>
+        <section class="cfg-detalle" :class="{ 'max-lg:hidden': !seccionElegida }" aria-labelledby="cfg-detalle-titulo">
+          <header class="cfg-detalle__cabecera">
+            <button type="button" class="cfg-detalle__volver" @click="volverALista">
+              <ChevronLeftIcon class="h-6 w-6" aria-hidden="true" />
+              Configuración
+            </button>
+            <div class="flex items-center gap-4">
+              <div class="min-w-0 flex-1">
+                <h2 id="cfg-detalle-titulo" class="cfg-detalle__titulo">{{ seccionActual.titulo }}</h2>
+                <p class="cfg-detalle__sub">{{ descripcionSeccion }}</p>
               </div>
+              <!-- Interruptor maestro: apagado, el resto de la sección no aplica -->
+              <label v-if="tieneInterruptor" class="cfg-switch cfg-switch--maestro">
+                <input v-model="seccionEncendida" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                <span class="cfg-switch__pista" aria-hidden="true"></span>
+                <span class="sr-only">Activar {{ seccionActual.titulo }}</span>
+              </label>
+            </div>
+          </header>
 
-              <!-- Tab Período -->
-              <div v-if="tabGeneralActiva === 'periodo'" class="cfg-tab space-y-5">
-                <!--
-                  Antes cada bloque traía su propia paleta (azul el rango, ámbar la gracia).
-                  Ahora ambos usan la tarjeta del DS y el verde de marca; el color pasa a
-                  significar algo (el aviso de «cruza años» sigue en ámbar).
-                -->
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('rango') }">
-                  <header class="cfg-card__header" @click="alternarApartado('rango')">
-                    <span class="cfg-card__icono">
-                      <CalendarDaysIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Rango</p>
-                      <h3 class="cfg-card__titulo">Período de la natillera</h3>
-                      <p class="cfg-card__sub">Desde qué mes y año hasta cuál se generan las cuotas.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.rango }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('rango')" aria-label="Mostrar u ocultar período de la natillera" @click.stop="alternarApartado('rango')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                  <div class="cfg-card__body grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label class="ds-label">Desde</label>
-                      <div class="flex gap-2">
-                        <select v-model.number="configPeriodo.mes_inicio" class="ds-input flex-1 min-w-0">
-                          <option v-for="mes in meses" :key="mes.value" :value="mes.value">{{ mes.label }}</option>
-                        </select>
-                        <select v-model.number="configPeriodo.anio_inicio" class="ds-input w-28 shrink-0">
-                          <option v-for="anio in aniosDisponibles" :key="anio" :value="anio">{{ anio }}</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div>
-                      <label class="ds-label">Hasta</label>
-                      <div class="flex gap-2">
-                        <select v-model.number="configPeriodo.mes_fin" class="ds-input flex-1 min-w-0">
-                          <option v-for="mes in meses" :key="mes.value" :value="mes.value">{{ mes.label }}</option>
-                        </select>
-                        <select v-model.number="configPeriodo.anio" class="ds-input w-28 shrink-0">
-                          <option v-for="anio in aniosDisponibles" :key="anio" :value="anio">{{ anio }}</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Pie de la tarjeta: el rango ya resuelto, para confirmar de un vistazo -->
-                  <div class="cfg-card__pie">
-                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <span class="font-display font-bold text-[color:var(--brand-primary)] oscuro:text-marca-tinta">
-                        {{ meses.find(m => m.value === configPeriodo.mes_inicio)?.label }} {{ configPeriodo.anio_inicio }}
-                      </span>
-                      <ArrowLongRightIcon class="w-5 h-5 text-texto-tenue shrink-0" aria-hidden="true" />
-                      <span class="font-display font-bold text-[color:var(--brand-primary)] oscuro:text-marca-tinta">
-                        {{ meses.find(m => m.value === configPeriodo.mes_fin)?.label }} {{ configPeriodo.anio }}
-                      </span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5 mt-2">
-                      <span class="ds-badge ds-badge--brand">
-                        {{ cantidadMesesPeriodo }} {{ cantidadMesesPeriodo === 1 ? 'mes' : 'meses' }}
-                      </span>
-                      <span v-if="configPeriodo.anio_inicio !== configPeriodo.anio" class="ds-badge ds-badge--warning">
-                        <ExclamationCircleIcon class="w-3.5 h-3.5" aria-hidden="true" />
-                        Cruza años
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('gracia') }">
-                  <header class="cfg-card__header" @click="alternarApartado('gracia')">
-                    <span class="cfg-card__icono">
-                      <ClockIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Mora</p>
-                      <h3 class="cfg-card__titulo">Días de gracia</h3>
-                      <p class="cfg-card__sub">Días extra tras el vencimiento antes de que una cuota entre en mora.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.gracia }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('gracia')" aria-label="Mostrar u ocultar días de gracia" @click.stop="alternarApartado('gracia')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                  <div class="cfg-card__body space-y-2">
-                    <label class="ds-label" for="dias-gracia-cuotas">Días de gracia</label>
-                    <div class="cfg-sufijo max-w-[12rem]">
-                      <input
-                        id="dias-gracia-cuotas"
-                        v-model.number="configDiasGracia.dias_gracia"
-                        type="number"
-                        inputmode="numeric"
-                        class="ds-input font-semibold"
-                        min="0"
-                        max="30"
-                        :disabled="esVisor"
-                      />
-                      <span class="cfg-sufijo__texto" aria-hidden="true">días</span>
-                    </div>
-                    <p class="text-sm text-texto-secundario">
-                      Las cuotas tendrán
-                      <strong class="text-texto-fuerte">{{ configDiasGracia.dias_gracia }}</strong>
-                      {{ configDiasGracia.dias_gracia === 1 ? 'día' : 'días' }} de gracia.
-                    </p>
-                  </div>
-                </section>
-              </div>
-
-              <!-- Tab Reglas de préstamos -->
-              <div v-if="tabGeneralActiva === 'prestamos'" class="cfg-tab">
-                <!-- Interruptor maestro: sin esto, el resto de la pestaña no aplica -->
-                <label class="cfg-switch cfg-switch--destacado mb-5">
-                  <input type="checkbox" v-model="configPrestamos.activo" class="cfg-switch__input" :disabled="esVisor" />
-                  <span class="cfg-switch__pista" aria-hidden="true"></span>
-                  <span class="min-w-0">
-                    <span class="cfg-switch__titulo">Préstamos</span>
-                    <span class="cfg-switch__ayuda">
-                      {{ configPrestamos.activo ? 'Los socios pueden pedir prestado.' : 'No se pueden crear préstamos.' }}
-                    </span>
-                  </span>
-                </label>
-
-                <div v-if="configPrestamos.activo" class="space-y-4">
-                  <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('condiciones') }">
-                  <header class="cfg-card__header" @click="alternarApartado('condiciones')">
-                    <span class="cfg-card__icono">
-                      <BanknotesIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Condiciones</p>
-                      <h3 class="cfg-card__titulo">Condiciones del préstamo</h3>
-                      <p class="cfg-card__sub">Valores por defecto al crear un préstamo nuevo.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.condiciones }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('condiciones')" aria-label="Mostrar u ocultar condiciones del préstamo" @click.stop="alternarApartado('condiciones')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                    <div class="cfg-card__body grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label class="ds-label">Interés mensual (%)</label>
-                        <input
-                          v-model.number="configPrestamos.porcentaje"
-                          type="number"
-                          class="ds-input"
-                          min="0"
-                          max="100"
-                          step="0.5"
-                          :disabled="esVisor"
-                        />
-                      </div>
-                      <div>
-                        <label class="ds-label">Plazo máximo (meses)</label>
-                        <input
-                          v-model.number="configPrestamos.plazo_maximo"
-                          type="number"
-                          class="ds-input"
-                          min="1"
-                          :disabled="esVisor"
-                        />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('mora') }">
-                  <header class="cfg-card__header cfg-card__header--peligro" @click="alternarApartado('mora')">
-                    <span class="cfg-card__icono">
-                      <ExclamationTriangleIcon class="w-5 h-5" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Atraso</p>
-                      <h3 class="cfg-card__titulo">Interés de mora</h3>
-                      <p class="cfg-card__sub">Sobre el capital pendiente y proporcional a los días de atraso (base de 30 días). No se capitaliza al saldo.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.mora }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('mora')" aria-label="Mostrar u ocultar interés de mora" @click.stop="alternarApartado('mora')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                    <div class="cfg-card__body space-y-2">
-                      <label class="ds-label">Tasa de mora (% mensual)</label>
-                      <input
-                        v-model.number="configPrestamos.tasa_mora"
-                        type="number"
-                        class="ds-input sm:max-w-[12rem]"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        :disabled="esVisor"
-                      />
-                      <p class="text-sm text-texto-secundario">
-                        <template v-if="configPrestamos.tasa_mora > 0">
-                          Mora diaria ≈ <strong>{{ (configPrestamos.tasa_mora / 30).toFixed(3) }}%</strong> del capital pendiente por día de atraso.
-                        </template>
-                        <template v-else>
-                          En <strong>0</strong> no se cobra interés de mora.
-                        </template>
-                      </p>
-
-                      <!-- Días de gracia propios de préstamos. Heredan el valor de
-                           las cuotas hasta que se guarda uno aquí; apagados, la mora
-                           corre desde el día siguiente a la fecha de la cuota. -->
-                      <div class="mt-4 pt-4 border-t border-[color:var(--surface-divider)] space-y-3">
-                        <label class="cfg-switch">
-                          <input type="checkbox" v-model="configPrestamos.dias_gracia_activo" class="cfg-switch__input" :disabled="esVisor" />
-                          <span class="cfg-switch__pista" aria-hidden="true"></span>
-                          <span class="cfg-switch__titulo">Días de gracia antes de cobrar mora</span>
-                        </label>
-
-                        <div v-if="configPrestamos.dias_gracia_activo" class="space-y-2">
-                          <div class="flex items-center gap-3">
-                            <label class="text-sm font-semibold text-texto-medio">Días</label>
-                            <!-- text-base: con menos de 16 px iOS hace zoom al enfocar -->
-                            <input
-                              v-model.number="configPrestamos.dias_gracia"
-                              type="number"
-                              class="ds-input w-16 text-center text-base font-semibold py-1.5"
-                              min="0"
-                              max="30"
-                              :disabled="esVisor"
-                            />
-                          </div>
-                          <p class="text-sm text-texto-secundario">
-                            La mora de una cuota del préstamo empieza a contar
-                            <strong>{{ Number(configPrestamos.dias_gracia) || 0 }}</strong>
-                            {{ Number(configPrestamos.dias_gracia) === 1 ? 'día' : 'días' }} después de su fecha.
-                            <template v-if="Number(configPrestamos.dias_gracia) === Number(configDiasGracia.dias_gracia)">
-                              Es el mismo valor que en las cuotas.
-                            </template>
-                            <template v-else>
-                              En las cuotas son <strong>{{ configDiasGracia.dias_gracia }}</strong>; aquí se puede fijar otro.
-                            </template>
-                          </p>
-                        </div>
-                        <p v-else class="text-sm text-texto-secundario">
-                          Apagado: la mora corre desde el día siguiente a la fecha de cada cuota.
-                        </p>
-                      </div>
-                    </div>
-                  </section>
+          <div class="cfg-detalle__cuerpo">
+            <!--
+              Una fila por ajuste: qué es a la izquierda, su control a la derecha. Cada cosa se
+              dice una sola vez; la frase gris cambia con lo elegido en vez de repetirlo debajo.
+            -->
+            <div v-if="tabGeneralActiva === 'basica'" class="cfg-tab">
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-nombre">Nombre</label>
                 </div>
-
+                <input id="cfg-nombre" v-model="configBasica.nombre" type="text" class="ds-input" placeholder="Ej: Natillera Familiar 2026" :disabled="esVisor" required />
               </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-descripcion">Descripción</label>
+                  <p class="cfg-ajuste__ayuda">Opcional. Para qué es y quién participa.</p>
+                </div>
+                <textarea id="cfg-descripcion" v-model="configBasica.descripcion" class="ds-input min-h-[96px]" maxlength="200" :disabled="esVisor"></textarea>
+              </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Cada cuánto se cobra</p>
+                  <p class="cfg-ajuste__ayuda">{{ periodicidadActiva.ayuda }}.</p>
+                </div>
+                <SwitchSegmentado v-model="configBasica.periodicidad" :opciones="OPCIONES_PERIODICIDAD" aria-label="Cada cuánto se cobra" :disabled="esVisor" />
+              </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-fecha-inicio">Fecha de inicio</label>
+                </div>
+                <input id="cfg-fecha-inicio" v-model="configBasica.fecha_inicio" type="date" class="ds-input w-full" :disabled="esVisor" required />
+              </div>
+            </div>
 
-              <!-- Tab Sanciones por mora -->
-              <div v-if="tabGeneralActiva === 'sanciones'" class="cfg-tab space-y-5">
-                <!-- Interruptor maestro: sin esto, el resto de la pestaña no aplica -->
-                <label class="cfg-switch cfg-switch--destacado">
-                  <input type="checkbox" v-model="configSanciones.activa" class="cfg-switch__input" :disabled="esVisor" />
-                  <span class="cfg-switch__pista" aria-hidden="true"></span>
-                  <span class="min-w-0">
-                    <span class="cfg-switch__titulo">Sanciones por mora</span>
-                    <span class="cfg-switch__ayuda">
-                      {{ configSanciones.activa ? 'Se cobra multa a quien se atrase.' : 'Nadie paga multa por atrasarse.' }}
-                    </span>
-                  </span>
-                </label>
-
-                <div v-if="configSanciones.activa" class="space-y-5">
-                  <!-- Tipo de sanción -->
-                  <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('tipo') }">
-                    <header class="cfg-card__header cfg-card__header--peligro" @click="alternarApartado('tipo')">
-                      <span class="cfg-card__icono">
-                        <ExclamationTriangleIcon class="w-5 h-5" />
-                      </span>
-                      <div class="min-w-0">
-                        <p class="cfg-card__overline">Multa</p>
-                        <h3 class="cfg-card__titulo">Tipo de sanción</h3>
-                        <p class="cfg-card__sub">Cómo se calcula lo que debe quien se atrasa.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.tipo }}</p>
-                      </div>
-                    <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('tipo')" aria-label="Mostrar u ocultar tipo de sanción" @click.stop="alternarApartado('tipo')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                    <div class="cfg-card__body space-y-4">
-                      <!--
-                        Selector desplegable propio (no `<select>` nativo): así cabe el
-                        icono y la explicación de cada tipo, que es lo que de verdad
-                        distingue «Escalonada» de «Por día».
-                      -->
-                      <div class="sm:hidden">
-                        <label class="ds-label" id="etiqueta-tipo-sancion">Tipo de sanción</label>
-                        <div class="cfg-select" ref="selectTipoSancion">
-                          <button
-                            type="button"
-                            class="cfg-select__trigger"
-                            :class="{ 'is-open': menuTipoSancion }"
-                            aria-haspopup="listbox"
-                            :aria-expanded="menuTipoSancion"
-                            aria-labelledby="etiqueta-tipo-sancion"
-                            @click="menuTipoSancion = !menuTipoSancion"
-                          >
-                            <span class="cfg-select__icono">
-                              <component :is="tipoSancionActivo.icono" class="w-5 h-5" aria-hidden="true" />
-                            </span>
-                            <span class="cfg-select__texto">
-                              <span class="cfg-select__titulo">{{ tipoSancionActivo.label }}</span>
-                              <span class="cfg-select__ayuda">{{ tipoSancionActivo.ayuda }}</span>
-                            </span>
-                            <ChevronDownIcon class="cfg-select__chevron" aria-hidden="true" />
-                          </button>
-
-                          <Transition name="cfg-select">
-                            <ul v-if="menuTipoSancion" class="cfg-select__menu" role="listbox" :aria-activedescendant="'tipo-' + configSanciones.tipo">
-                              <li
-                                v-for="tipo in TIPOS_SANCION"
-                                :key="tipo.value"
-                                :id="'tipo-' + tipo.value"
-                                role="option"
-                                :aria-selected="configSanciones.tipo === tipo.value"
-                                :class="['cfg-select__opcion', configSanciones.tipo === tipo.value ? 'is-selected' : '']"
-                                tabindex="0"
-                                @click="elegirTipoSancion(tipo.value)"
-                                @keydown.enter.prevent="elegirTipoSancion(tipo.value)"
-                                @keydown.space.prevent="elegirTipoSancion(tipo.value)"
-                              >
-                                <span class="cfg-select__icono">
-                                  <component :is="tipo.icono" class="w-5 h-5" aria-hidden="true" />
-                                </span>
-                                <span class="cfg-select__texto">
-                                  <span class="cfg-select__titulo">{{ tipo.label }}</span>
-                                  <span class="cfg-select__ayuda">{{ tipo.ayuda }}</span>
-                                </span>
-                                <CheckIcon v-if="configSanciones.tipo === tipo.value" class="w-4 h-4 shrink-0 text-[color:var(--brand-primary)] oscuro:text-marca-tinta" aria-hidden="true" />
-                              </li>
-                            </ul>
-                          </Transition>
-                        </div>
-                      </div>
-
-                      <!-- En escritorio caben las tres a la vista, sin desplegar nada -->
-                      <div class="hidden sm:block">
-                        <label class="ds-label">Tipo de sanción</label>
-                        <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Tipo de sanción">
-                          <button
-                            v-for="tipo in TIPOS_SANCION"
-                            :key="tipo.value"
-                            type="button"
-                            role="radio"
-                            :aria-checked="configSanciones.tipo === tipo.value"
-                            :class="['cfg-opcion cfg-opcion--compacta', configSanciones.tipo === tipo.value ? 'is-selected' : '']"
-                            @click="configSanciones.tipo = tipo.value"
-                          >
-                            <span class="cfg-opcion__marca" aria-hidden="true">
-                              <CheckIcon class="w-3 h-3" />
-                            </span>
-                            <component :is="tipo.icono" class="cfg-opcion__icono" aria-hidden="true" />
-                            <span class="cfg-opcion__titulo">{{ tipo.label }}</span>
-                            <span class="cfg-opcion__ayuda">{{ tipo.ayuda }}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <!-- Simple -->
-                      <div v-if="configSanciones.tipo === 'simple'">
-                        <label class="ds-label" for="cfg-valor-fijo">Valor de multa por mora</label>
-                        <div class="cfg-money">
-                          <span class="cfg-money__signo" aria-hidden="true">$</span>
-                          <input
-                            id="cfg-valor-fijo"
-                            :value="formatNumberWithSeparators(configSanciones.valorFijo)"
-                            @input="(e) => {
-                              const rawValue = removeNumberFormat(e.target.value)
-                              configSanciones.valorFijo = rawValue ? parseInt(rawValue) || 0 : 0
-                            }"
-                            @focus="(e) => e.target.select()"
-                            type="text"
-                            inputmode="numeric"
-                            pattern="[0-9.,]*"
-                            class="ds-input pl-8 w-full sm:w-52 font-semibold"
-                            placeholder="0"
-                            :disabled="esVisor"
-                          />
-                        </div>
-                      </div>
-
-                      <!-- Por día -->
-                      <div v-if="configSanciones.tipo === 'diaria'">
-                        <label class="ds-label" for="cfg-valor-dia">Valor por día de mora</label>
-                        <p class="text-xs text-texto-suave -mt-1 mb-2">Por cada día de atraso se suma este valor a la sanción.</p>
-                        <div class="cfg-money">
-                          <span class="cfg-money__signo" aria-hidden="true">$</span>
-                          <input
-                            id="cfg-valor-dia"
-                            :value="formatNumberWithSeparators(configSanciones.valorPorDia)"
-                            @input="(e) => {
-                              const rawValue = removeNumberFormat(e.target.value)
-                              configSanciones.valorPorDia = rawValue ? parseInt(rawValue) || 0 : 0
-                            }"
-                            @focus="(e) => e.target.select()"
-                            type="text"
-                            inputmode="numeric"
-                            pattern="[0-9.,]*"
-                            class="ds-input pl-8 w-full sm:w-52 font-semibold"
-                            placeholder="500"
-                            :disabled="esVisor"
-                          />
-                        </div>
-                      </div>
-
-                      <!-- Escalonada -->
-                      <div v-if="configSanciones.tipo === 'escalonada'">
-                        <label class="ds-label">Multa según cuotas vencidas</label>
-                        <div class="space-y-2">
-                          <div v-for="(nivel, index) in configSanciones.niveles" :key="index" class="flex items-center gap-2.5">
-                            <span class="text-sm text-texto-secundario w-20 shrink-0 font-medium">
-                              {{ nivel.cuotas }} {{ nivel.cuotas === 1 ? 'cuota' : 'cuotas' }}
-                            </span>
-                            <div class="cfg-money flex-1 max-w-[150px]">
-                              <span class="cfg-money__signo" aria-hidden="true">$</span>
-                              <input
-                                :value="formatNumberWithSeparators(nivel.valor)"
-                                @input="(e) => {
-                                  const rawValue = removeNumberFormat(e.target.value)
-                                  nivel.valor = rawValue ? parseInt(rawValue) || 0 : 0
-                                }"
-                                @focus="(e) => e.target.select()"
-                                type="text"
-                                inputmode="numeric"
-                                pattern="[0-9.,]*"
-                                min="0"
-                                class="ds-input pl-8 font-semibold"
-                                placeholder="0"
-                                :disabled="esVisor"
-                              />
-                            </div>
-                            <button
-                              v-if="configSanciones.niveles.length > 1"
-                              type="button"
-                              class="cfg-icono-btn cfg-icono-btn--peligro"
-                              aria-label="Eliminar nivel"
-                              @click="eliminarNivel(index)"
-                            >
-                              <XMarkIcon class="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                        <button
-                          v-if="configSanciones.niveles.length < 10"
-                          type="button"
-                          class="ds-btn ds-btn--secondary mt-3"
-                          @click="agregarNivel"
-                        >
-                          <PlusIcon class="w-4 h-4" />
-                          Agregar nivel
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-
-                  <!-- Intereses adicionales por días (aplica a cualquier tipo) -->
-                  <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('recargo') }">
-                    <header class="cfg-card__header cfg-card__header--peligro" @click="alternarApartado('recargo')">
-                      <span class="cfg-card__icono">
-                        <ClockIcon class="w-5 h-5" />
-                      </span>
-                      <div class="min-w-0 flex-1">
-                        <p class="cfg-card__overline">Recargo</p>
-                        <h3 class="cfg-card__titulo">Intereses adicionales por días</h3>
-                        <p class="cfg-card__sub">Suma extra mientras la cuota siga sin pagarse.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.recargo }}</p>
-                      </div>
-                      <!--
-                        El handler va en el `label`, no en el `input`: al tocar el label el
-                        navegador reenvía un click sintético al input y el estado se invertía
-                        dos veces, así que el interruptor no cambiaba.
-                      -->
-                      <label class="cfg-switch cfg-switch--cabecera" @click.prevent.stop="toggleInteresesAdicionales">
-                        <input
-                          type="checkbox"
-                          class="cfg-switch__input"
-                          tabindex="0"
-                          :checked="configSanciones.interesesAdicionales.activo"
-                          @keydown.enter.prevent="toggleInteresesAdicionales"
-                        />
-                        <span class="cfg-switch__pista" aria-hidden="true"></span>
-                        <span class="sr-only">Activar intereses adicionales por días</span>
-                      </label>
-                    <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('recargo')" aria-label="Mostrar u ocultar intereses adicionales por días" @click.stop="alternarApartado('recargo')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                    <Transition
-                      enter-active-class="transition duration-200 ease-out"
-                      enter-from-class="opacity-0 -translate-y-2"
-                      enter-to-class="opacity-100 translate-y-0"
-                      leave-active-class="transition duration-150 ease-out"
-                      leave-from-class="opacity-100 translate-y-0"
-                      leave-to-class="opacity-0 -translate-y-2"
-                    >
-                      <div v-if="configSanciones.interesesAdicionales.activo" class="cfg-card__body">
-                        <div class="grid grid-cols-2 gap-3">
-                          <div class="min-w-0">
-                            <label class="ds-label" for="cfg-intereses-dias">Cada</label>
-                            <div class="cfg-sufijo">
-                              <input
-                                id="cfg-intereses-dias"
-                                v-model.number="configSanciones.interesesAdicionales.dias"
-                                type="number"
-                                min="1"
-                                max="30"
-                                inputmode="numeric"
-                                class="ds-input font-semibold"
-                                :disabled="esVisor"
-                              />
-                              <span class="cfg-sufijo__texto" aria-hidden="true">días</span>
-                            </div>
-                          </div>
-                          <div class="min-w-0">
-                            <label class="ds-label" for="cfg-intereses-valor">Sumar</label>
-                            <div class="cfg-money">
-                              <span class="cfg-money__signo" aria-hidden="true">$</span>
-                              <input
-                                id="cfg-intereses-valor"
-                                :value="formatNumberWithSeparators(configSanciones.interesesAdicionales.valor)"
-                                @input="(e) => {
-                                  const rawValue = removeNumberFormat(e.target.value)
-                                  configSanciones.interesesAdicionales.valor = rawValue ? parseInt(rawValue) || 0 : 0
-                                }"
-                                @focus="(e) => e.target.select()"
-                                type="text"
-                                inputmode="numeric"
-                                pattern="[0-9.,]*"
-                                class="ds-input pl-8 font-semibold"
-                                placeholder="0"
-                                :disabled="esVisor"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </Transition>
-                  </section>
-
-                  <!-- Devolución por mora excesiva (aplica a cualquier tipo) -->
-                  <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('devolucion') }">
-                    <header class="cfg-card__header cfg-card__header--peligro" @click="alternarApartado('devolucion')">
-                      <span class="cfg-card__icono">
-                        <ArrowPathIcon class="w-5 h-5" />
-                      </span>
-                      <div class="min-w-0 flex-1">
-                        <p class="cfg-card__overline">Retiro</p>
-                        <h3 class="cfg-card__titulo">Devolución por mora excesiva</h3>
-                        <p class="cfg-card__sub">Qué pasa con quien acumula demasiadas cuotas sin pagar.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.devolucion }}</p>
-                      </div>
-                      <!--
-                        El handler va en el `label`, no en el `input`: al tocar el label el
-                        navegador reenvía un click sintético al input y el estado se invertía
-                        dos veces, así que el interruptor no cambiaba.
-                      -->
-                      <label class="cfg-switch cfg-switch--cabecera" @click.prevent.stop="toggleDevolucion">
-                        <input
-                          type="checkbox"
-                          class="cfg-switch__input"
-                          tabindex="0"
-                          :checked="configSanciones.devolucion.activo"
-                          @keydown.enter.prevent="toggleDevolucion"
-                        />
-                        <span class="cfg-switch__pista" aria-hidden="true"></span>
-                        <span class="sr-only">Activar devolución por mora excesiva</span>
-                      </label>
-                    <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('devolucion')" aria-label="Mostrar u ocultar devolución por mora excesiva" @click.stop="alternarApartado('devolucion')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                    <Transition
-                      enter-active-class="transition duration-200 ease-out"
-                      enter-from-class="opacity-0 -translate-y-2"
-                      enter-to-class="opacity-100 translate-y-0"
-                      leave-active-class="transition duration-150 ease-in"
-                      leave-from-class="opacity-100 translate-y-0"
-                      leave-to-class="opacity-0 -translate-y-2"
-                    >
-                      <!--
-                        Campos con su etiqueta encima y no una frase con inputs en medio: en
-                        móvil la frase partía en tres líneas y los inputs quedaban sueltos.
-                      -->
-                      <div v-if="configSanciones.devolucion.activo" class="cfg-card__body space-y-5">
-                        <div class="grid grid-cols-2 gap-3">
-                          <div class="min-w-0">
-                            <label class="ds-label" for="cfg-devolucion-cuotas">Cuotas en mora</label>
-                            <div class="cfg-sufijo">
-                              <input
-                                id="cfg-devolucion-cuotas"
-                                v-model.number="configSanciones.devolucion.cuotasLimite"
-                                type="number"
-                                min="1"
-                                max="12"
-                                inputmode="numeric"
-                                class="ds-input font-semibold"
-                                :disabled="esVisor"
-                              />
-                              <span class="cfg-sufijo__texto" aria-hidden="true">cuotas</span>
-                            </div>
-                          </div>
-                          <div class="min-w-0">
-                            <label class="ds-label" for="cfg-devolucion-multa">Multa</label>
-                            <div class="cfg-sufijo">
-                              <input
-                                id="cfg-devolucion-multa"
-                                v-model.number="configSanciones.devolucion.porcentajeMulta"
-                                type="number"
-                                min="0"
-                                max="100"
-                                inputmode="decimal"
-                                class="ds-input font-semibold"
-                                :disabled="esVisor"
-                              />
-                              <span class="cfg-sufijo__texto" aria-hidden="true">%</span>
-                            </div>
-                          </div>
-                          <p class="col-span-2 -mt-1 text-xs leading-relaxed text-texto-suave">
-                            Al llegar a {{ configSanciones.devolucion.cuotasLimite || 0 }} cuotas en mora sale de la natillera
-                            con una multa del {{ configSanciones.devolucion.porcentajeMulta || 0 }} %.
-                          </p>
-                        </div>
-                        <!--
-                          Se guarda invertido (`sinUtilidades`) porque así lo leen el portal del
-                          socio y las natilleras existentes; en pantalla se pregunta en positivo.
-                        -->
-                        <label class="cfg-switch cfg-fila" @click.prevent.stop="toggleSinUtilidades">
-                          <input
-                            type="checkbox"
-                            class="cfg-switch__input"
-                            tabindex="0"
-                            :checked="!configSanciones.devolucion.sinUtilidades"
-                            @keydown.enter.prevent="toggleSinUtilidades"
-                          />
-                          <span class="cfg-switch__pista" aria-hidden="true"></span>
-                          <span class="min-w-0">
-                            <span class="cfg-switch__titulo">Incluir sus utilidades</span>
-                            <span class="cfg-switch__ayuda">
-                              {{ configSanciones.devolucion.sinUtilidades
-                                ? 'Se le devuelve solo lo ahorrado.'
-                                : 'Se le devuelve lo ahorrado más su parte de las utilidades.' }}
-                            </span>
-                          </span>
-                        </label>
-                        <div v-if="!configSanciones.devolucion.sinUtilidades" class="space-y-2">
-                          <p class="ds-label">El {{ configSanciones.devolucion.porcentajeMulta || 0 }} % se saca de</p>
-                          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Base de la multa por retiro">
-                            <button
-                              v-for="base in BASES_SANCION_RETIRO"
-                              :key="String(base.value)"
-                              type="button"
-                              role="radio"
-                              :aria-checked="configSanciones.devolucion.sancionSobreUtilidades === base.value"
-                              :disabled="esVisor"
-                              :class="['cfg-opcion cfg-opcion--fila', configSanciones.devolucion.sancionSobreUtilidades === base.value ? 'is-selected' : '']"
-                              @click="configSanciones.devolucion.sancionSobreUtilidades = base.value"
-                            >
-                              <span class="cfg-opcion__marca" aria-hidden="true"><CheckIcon class="w-3 h-3" /></span>
-                              <span class="cfg-opcion__titulo">{{ base.label }}</span>
-                              <span class="cfg-opcion__ayuda">{{ base.ayuda }}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </Transition>
-                  </section>
-
-                  <!-- Resumen de lo configurado -->
-                  <div class="ds-callout">
-                    <ClipboardDocumentListIcon class="ds-callout__icon w-5 h-5" />
-                    <div class="min-w-0">
-                      <p><span class="ds-callout__title">Resumen.</span>
-                        <template v-if="configSanciones.tipo === 'simple'">
-                          Multa fija de <strong>${{ formatMoney(configSanciones.valorFijo) }}</strong> por cuota en mora.
-                        </template>
-                        <template v-else-if="configSanciones.tipo === 'diaria'">
-                          <strong>${{ formatMoney(configSanciones.valorPorDia) }}</strong> por cada día después del vencimiento (y de los días de gracia).
-                        </template>
-                        <template v-else>Multa progresiva según las cuotas vencidas:</template>
-                      </p>
-                      <ul v-if="configSanciones.tipo === 'escalonada'" class="mt-1.5 space-y-0.5">
-                        <li v-for="nivel in configSanciones.niveles" :key="nivel.cuotas">
-                          {{ nivel.cuotas }} {{ nivel.cuotas === 1 ? 'cuota' : 'cuotas' }}:
-                          <strong>${{ formatMoney(nivel.valor) }}</strong>
-                        </li>
-                      </ul>
-                      <p v-if="configSanciones.interesesAdicionales?.activo" class="mt-2">
-                        Además, cada <strong>{{ configSanciones.interesesAdicionales.dias }}</strong>
-                        {{ configSanciones.interesesAdicionales.dias === 1 ? 'día' : 'días' }} en mora se suman
-                        <strong>${{ formatMoney(configSanciones.interesesAdicionales.valor) }}</strong> a la sanción.
-                      </p>
-                    </div>
-                  </div>
+            <div v-if="tabGeneralActiva === 'periodo'" class="cfg-tab">
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-mes-inicio">Desde</label>
+                </div>
+                <div class="flex gap-2">
+                  <select id="cfg-mes-inicio" v-model.number="configPeriodo.mes_inicio" class="ds-input min-w-0 flex-1" :disabled="esVisor">
+                    <option v-for="mes in meses" :key="mes.value" :value="mes.value">{{ mes.label }}</option>
+                  </select>
+                  <select v-model.number="configPeriodo.anio_inicio" class="ds-input w-28 shrink-0" aria-label="Año de inicio" :disabled="esVisor">
+                    <option v-for="anio in aniosDisponibles" :key="anio" :value="anio">{{ anio }}</option>
+                  </select>
                 </div>
               </div>
-
-              <!-- Tab Portal de socios: qué ve cada socio vinculado -->
-              <div v-if="tabGeneralActiva === 'portal'" class="cfg-tab space-y-5">
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('ganancias') }">
-                  <header class="cfg-card__header" @click="alternarApartado('ganancias')">
-                    <span class="cfg-card__icono"><SparklesIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Su dinero</p>
-                      <h3 class="cfg-card__titulo">Ganancias estimadas</h3>
-                      <p class="cfg-card__sub">Su parte de las utilidades y lo que recibiría al cierre.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.ganancias }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('ganancias')" aria-label="Mostrar u ocultar ganancias estimadas" @click.stop="alternarApartado('ganancias')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <div class="cfg-card__body space-y-3">
-                    <label class="cfg-switch">
-                      <input type="checkbox" v-model="configPortal.mostrar_ganancias" class="cfg-switch__input" :disabled="esVisor" />
-                      <span class="cfg-switch__pista" aria-hidden="true"></span>
-                      <span class="min-w-0">
-                        <span class="cfg-switch__titulo">Mostrar sus ganancias a cada socio</span>
-                        <span class="cfg-switch__ayuda">
-                          {{ configPortal.mostrar_ganancias
-                            ? 'Las ve rotuladas como estimadas, con cómo se reparte cada concepto.'
-                            : 'Solo ve lo que ha ahorrado y lo que debe.' }}
-                        </span>
-                      </span>
-                    </label>
-                    <p class="text-xs leading-relaxed text-texto-suave">
-                      Se calculan igual que en el cierre, cada vez que abres la natillera (como mucho cada
-                      3 horas) o calculas el cierre.
-                    </p>
-                  </div>
-                </section>
-
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('detalleSanciones') }">
-                  <header class="cfg-card__header" @click="alternarApartado('detalleSanciones')">
-                    <span class="cfg-card__icono"><ScaleIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Sus cuotas</p>
-                      <h3 class="cfg-card__titulo">Detalle de sanciones</h3>
-                      <p class="cfg-card__sub">Cómo se calculó cada sanción y cómo las maneja la natillera.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.detalleSanciones }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('detalleSanciones')" aria-label="Mostrar u ocultar detalle de sanciones" @click.stop="alternarApartado('detalleSanciones')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <div class="cfg-card__body space-y-3">
-                    <label class="cfg-switch">
-                      <input type="checkbox" v-model="configPortal.mostrar_sanciones" class="cfg-switch__input" :disabled="esVisor" />
-                      <span class="cfg-switch__pista" aria-hidden="true"></span>
-                      <span class="min-w-0">
-                        <span class="cfg-switch__titulo">Mostrar el detalle de sus sanciones</span>
-                        <span class="cfg-switch__ayuda">
-                          {{ configPortal.mostrar_sanciones
-                            ? 'Ve los días de retraso, la base, los intereses y lo pagado, y tus reglas de sanción explicadas.'
-                            : 'Solo ve el total que ha pagado en sanciones.' }}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                </section>
-
-                <section class="cfg-card" :class="{ 'is-cerrado': !estaAbierto('transparencia') }">
-                  <header class="cfg-card__header" @click="alternarApartado('transparencia')">
-                    <span class="cfg-card__icono"><UserGroupIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Transparencia</p>
-                      <h3 class="cfg-card__titulo">Lo que ve del grupo</h3>
-                      <p class="cfg-card__sub">Nunca se muestran teléfonos, documentos, correos ni saldos de otros socios.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.transparencia }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('transparencia')" aria-label="Mostrar u ocultar lo que ve del grupo" @click.stop="alternarApartado('transparencia')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <div class="cfg-card__body">
-                    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Lo que ve del grupo">
-                      <button
-                        v-for="nivel in NIVELES_TRANSPARENCIA"
-                        :key="nivel.value"
-                        type="button"
-                        role="radio"
-                        :aria-checked="configPortal.nivel_transparencia === nivel.value"
-                        :disabled="esVisor"
-                        :class="['cfg-opcion', configPortal.nivel_transparencia === nivel.value ? 'is-selected' : '']"
-                        @click="configPortal.nivel_transparencia = nivel.value"
-                      >
-                        <span class="cfg-opcion__marca" aria-hidden="true"><CheckIcon class="w-3 h-3" /></span>
-                        <span class="cfg-opcion__titulo">{{ nivel.label }}</span>
-                        <span class="cfg-opcion__ayuda">{{ nivel.ayuda }}</span>
-                      </button>
-                    </div>
-                  </div>
-                </section>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-mes-fin">Hasta</label>
+                </div>
+                <div class="flex gap-2">
+                  <select id="cfg-mes-fin" v-model.number="configPeriodo.mes_fin" class="ds-input min-w-0 flex-1" :disabled="esVisor">
+                    <option v-for="mes in meses" :key="mes.value" :value="mes.value">{{ mes.label }}</option>
+                  </select>
+                  <select v-model.number="configPeriodo.anio" class="ds-input w-28 shrink-0" aria-label="Año final" :disabled="esVisor">
+                    <option v-for="anio in aniosDisponibles" :key="anio" :value="anio">{{ anio }}</option>
+                  </select>
+                </div>
               </div>
-
-              <!-- Tab Cierre de Natillera -->
-              <div v-if="tabGeneralActiva === 'cierre'" class="cfg-tab">
-                <div class="ds-callout mb-5">
-                  <ArchiveBoxIcon class="ds-callout__icon w-5 h-5" />
-                  <p>
-                    <span class="ds-callout__title">Al cerrar.</span>
-                    Primero se aparta la administración y con lo que queda se calcula cuánto
-                    le toca a cada socio, según lo que configures aquí.
+              <!-- Resumen, no un campo: con título y fondo propios para que nadie intente editarlo -->
+              <ResumenConfiguracion
+                titulo="Resumen del período"
+                :icono="CalendarDaysIcon"
+                :total="mesesPorAnio.length > 0 ? `${cantidadMesesPeriodo} ${cantidadMesesPeriodo === 1 ? 'mes' : 'meses'}` : ''"
+              >
+                <div class="flex justify-between gap-4">
+                  <p class="cfg-periodo__extremo"><span>Empieza</span>{{ nombreMes(configPeriodo.mes_inicio) }} {{ configPeriodo.anio_inicio }}</p>
+                  <p class="cfg-periodo__extremo text-right"><span>Termina</span>{{ nombreMes(configPeriodo.mes_fin) }} {{ configPeriodo.anio }}</p>
+                </div>
+                <p v-if="mesesPorAnio.length === 0" class="mt-2 text-sm font-semibold text-peligro" role="alert">Termina antes de empezar. Revisa las fechas.</p>
+                <!-- Una casilla por mes, con otro tono en cada año -->
+                <div v-else class="cfg-periodo__barra" aria-hidden="true">
+                  <div v-for="tramo in mesesPorAnio" :key="tramo.anio" class="cfg-periodo__anio" :style="{ flexGrow: tramo.meses }">
+                    <span v-for="n in (cantidadMesesPeriodo > 24 ? 1 : tramo.meses)" :key="n" />
+                  </div>
+                </div>
+                <div v-if="mesesPorAnio.length > 1" class="cfg-periodo__cruce">
+                  <p class="font-bold">Cruza de año</p>
+                  <p v-for="tramo in mesesPorAnio" :key="tramo.anio" class="cfg-periodo__leyenda">
+                    {{ tramo.meses }} {{ tramo.meses === 1 ? 'mes' : 'meses' }} en {{ tramo.anio }}
                   </p>
                 </div>
-
-                <!--
-                  Administración. Va lo primero porque se descuenta ANTES de repartir: lo
-                  que se configure debajo se aplica sobre lo que quede después de esto.
-                  Mismo lenguaje visual que el resto de la pestaña (tarjetas seleccionables
-                  con check), y con el valor en pesos a la vista: un «2 %» no dice nada
-                  hasta que se ve que son seiscientos mil.
-                -->
-                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('administracion') }">
-                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('administracion')">
-                    <span class="cfg-card__icono"><BanknotesIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Antes de repartir</p>
-                      <h3 class="cfg-card__titulo">Gastos de administración</h3>
-                      <p class="cfg-card__sub">Define el porcentaje que se queda la natillera para cubrir sus gastos de administración.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.administracion }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('administracion')" aria-label="Mostrar u ocultar gastos de administración" @click.stop="alternarApartado('administracion')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-
-                  <div>
-                    <!-- Cuánto -->
-                    <label class="ds-label">¿Qué porcentaje?</label>
-                    <div class="grid grid-cols-4 gap-2 mb-3">
-                      <button
-                        v-for="opcion in PORCENTAJES_ADMINISTRACION"
-                        :key="opcion"
-                        type="button"
-                        :aria-pressed="Number(configCierre.administracion.porcentaje) === opcion"
-                        :class="['cfg-chip', Number(configCierre.administracion.porcentaje) === opcion ? 'is-selected' : '']"
-                        @click="configCierre.administracion.porcentaje = opcion"
-                      >{{ opcion }}%</button>
-                    </div>
-
-                    <div class="mb-3 flex items-center gap-2">
-                      <label for="admin-porcentaje" class="text-xs text-texto-secundario whitespace-nowrap">Otro valor</label>
-                      <div class="relative flex-1">
-                        <input
-                          id="admin-porcentaje"
-                          v-model.number="configCierre.administracion.porcentaje"
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          inputmode="decimal"
-                          class="ds-input w-full pr-8"
-                          placeholder="0"
-                        />
-                        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-texto-tenue">%</span>
-                      </div>
-                    </div>
-
-                    <!-- Sobre qué -->
-                    <label class="ds-label">¿Sobre qué se calcula?</label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        v-for="base in BASES_ADMINISTRACION"
-                        :key="base.valor"
-                        type="button"
-                        role="radio"
-                        :aria-checked="configCierre.administracion.base === base.valor"
-                        :class="['cfg-opcion', configCierre.administracion.base === base.valor ? 'is-selected' : '']"
-                        @click="configCierre.administracion.base = base.valor"
-                      >
-                        <span class="cfg-opcion__marca" aria-hidden="true">
-                          <CheckIcon class="w-3 h-3" />
-                        </span>
-                        <span class="cfg-opcion__titulo">{{ base.titulo }}</span>
-                        <span class="cfg-opcion__ayuda">{{ base.detalle }}</span>
-                      </button>
-                    </div>
-
-                    <!-- Cuánto es eso en plata, con los datos de hoy -->
-                    <div
-                      v-if="Number(configCierre.administracion.porcentaje) > 0"
-                      class="cfg-estimado mt-3"
-                    >
-                      <div v-if="baseAdministracion.cargando" class="text-xs text-texto-suave">
-                        Calculando con los datos de hoy…
-                      </div>
-                      <template v-else-if="baseAdministracion.total > 0">
-                        <div class="flex items-baseline justify-between gap-3">
-                          <span class="text-xs text-texto-secundario">Hoy serían</span>
-                          <span class="font-display text-lg font-extrabold tabular-nums text-[color:var(--brand-primary)] oscuro:text-marca-tinta">
-                            ${{ formatMoney(montoAdministracionEstimado) }}
-                          </span>
-                        </div>
-                        <p class="mt-1 text-[11px] leading-snug text-texto-suave">
-                          {{ configCierre.administracion.porcentaje }}% de
-                          ${{ formatMoney(baseAdministracion.total) }}
-                          ({{ configCierre.administracion.base === 'total'
-                              ? 'ahorros + utilidades'
-                              : 'utilidades' }}).
-                          Quedarían ${{ formatMoney(baseAdministracion.total - montoAdministracionEstimado) }}
-                          para repartir entre los socios.
-                        </p>
-                      </template>
-                      <p v-else class="text-xs text-texto-suave">
-                        Todavía no hay nada recogido para estimarlo.
-                      </p>
-                    </div>
-                  </div>
+              </ResumenConfiguracion>
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="dias-gracia-cuotas">Días de gracia</label>
+                  <p class="cfg-ajuste__ayuda">Después del vencimiento, antes de entrar en mora.</p>
                 </div>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="dias-gracia-cuotas" v-model.number="configDiasGracia.dias_gracia" type="number" class="ds-input" min="0" max="30" inputmode="numeric" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">días</span>
+                </div>
+              </div>
+            </div>
 
-                <!--
-                  Reparto. Cada decisión es binaria (equitativa / proporcional), así que va
-                  en un switch segmentado en vez de dos tarjetas: se lee de un vistazo y la
-                  ayuda de la opción elegida queda debajo, en una sola línea.
-                -->
-                <!-- Configuración de Utilidades de Actividades -->
-                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('actividades') }">
-                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('actividades')">
-                    <span class="cfg-card__icono"><CalendarDaysIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Reparto</p>
-                      <h3 class="cfg-card__titulo">Utilidades de actividades</h3>
-                      <p class="cfg-card__sub">Todas las actividades igual, o cada una por separado.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.actividades }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('actividades')" aria-label="Mostrar u ocultar utilidades de actividades" @click.stop="alternarApartado('actividades')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
+            <div v-if="tabGeneralActiva === 'prestamos' && configPrestamos.activo" class="cfg-tab">
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-plazo-prestamo">Plazo máximo</label>
+                </div>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="cfg-plazo-prestamo" v-model.number="configPrestamos.plazo_maximo" type="number" class="ds-input" min="1" inputmode="numeric" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">meses</span>
+                </div>
+              </div>
+              <!-- Con rangos el interés único no se usa: se oculta, pero su valor se conserva -->
+              <div class="cfg-ajuste cfg-ajuste--une">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Interés</p>
+                </div>
+                <SwitchSegmentado v-model="modoInteresPrestamo" :opciones="MODOS_INTERES_PRESTAMO" aria-label="Cómo se define el interés de los préstamos" :disabled="esVisor" />
+              </div>
+              <div v-if="!configPrestamos.rangos_activo" class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-interes-prestamo">Interés mensual</label>
+                </div>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="cfg-interes-prestamo" v-model.number="configPrestamos.porcentaje" type="number" class="ds-input" min="0" max="100" step="0.5" inputmode="decimal" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">%</span>
+                </div>
+              </div>
+              <RangosInteresPrestamo v-else v-model="configPrestamos.rangos" class="mb-5" :disabled="esVisor" />
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-tasa-mora">Interés de mora mensual</label>
+                  <p class="cfg-ajuste__ayuda">{{ configPrestamos.tasa_mora > 0
+                      ? 'Se cobra por cada día de atraso sobre el capital pendiente. No se suma al saldo.'
+                      : 'En 0 no se cobra interés de mora.' }}</p>
+                </div>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="cfg-tasa-mora" v-model.number="configPrestamos.tasa_mora" type="number" class="ds-input" min="0" max="100" step="0.5" inputmode="decimal" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">%</span>
+                </div>
+              </div>
+              <!-- Días de gracia propios de préstamos: heredan los de las cuotas hasta que se guarda uno aquí -->
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-gracia-prestamo">Días de gracia</label>
+                  <p class="cfg-ajuste__ayuda">{{ configPrestamos.dias_gracia_activo
+                      ? 'Después de la fecha de cada cuota, antes de cobrar mora.'
+                      : 'La mora corre desde el día siguiente a la fecha de cada cuota.' }}</p>
+                </div>
+                <label class="cfg-switch cfg-switch--fila">
+                  <input id="cfg-gracia-prestamo" v-model="configPrestamos.dias_gracia_activo" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                  <span class="cfg-switch__pista" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div v-if="configPrestamos.dias_gracia_activo" class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                <label class="cfg-ajuste__titulo" for="cfg-dias-gracia-prestamo">Cuántos días</label>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="cfg-dias-gracia-prestamo" v-model.number="configPrestamos.dias_gracia" type="number" class="ds-input" min="0" max="30" inputmode="numeric" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">días</span>
+                </div>
+              </div>
+              <ResumenConfiguracion titulo="Resumen de los préstamos" :icono="BanknotesIcon" :datos="resumenPrestamos.datos">
+                <template v-if="resumenPrestamos.ejemplo" #nota>
+                  <strong>Ejemplo:</strong> quien pida ${{ formatMoney(resumenPrestamos.ejemplo.monto) }} paga
+                  <strong>${{ formatMoney(resumenPrestamos.ejemplo.interes) }}</strong> de interés el primer mes ({{ resumenPrestamos.ejemplo.tasa }}).
+                </template>
+              </ResumenConfiguracion>
+            </div>
 
-                  <label class="ds-label">Modo de configuración</label>
-                  <SwitchSegmentado
-                    v-model="configCierre.modoActividades"
-                    :opciones="MODOS_CONFIG_ACTIVIDADES"
-                    aria-label="Modo de configuración de actividades"
-                    class="mb-4"
+            <div v-if="tabGeneralActiva === 'sanciones' && configSanciones.activa" class="cfg-tab">
+              <div class="cfg-ajuste cfg-ajuste--une">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Cómo se calcula</p>
+                  <p class="cfg-ajuste__ayuda">{{ ayudaSancion }}.</p>
+                </div>
+                <SwitchSegmentado v-model="configSanciones.tipo" :opciones="TIPOS_SANCION" aria-label="Cómo se calcula la sanción" :disabled="esVisor" />
+              </div>
+              <div v-if="configSanciones.tipo === 'simple'" class="cfg-ajuste cfg-ajuste--corto">
+                <label class="cfg-ajuste__titulo" for="cfg-valor-fijo">Multa por cuota en mora</label>
+                <div class="cfg-money cfg-ajuste__corto">
+                  <span class="cfg-money__signo" aria-hidden="true">$</span>
+                  <input
+                    id="cfg-valor-fijo"
+                    :value="formatNumberWithSeparators(configSanciones.valorFijo)"
+                    type="text"
+                    inputmode="numeric"
+                    class="ds-input"
+                    placeholder="0"
+                    :disabled="esVisor"
+                    @focus="$event.target.select()"
+                    @input="configSanciones.valorFijo = leerDinero($event)"
                   />
-
-                  <!-- Configuración General -->
-                  <div v-if="configCierre.modoActividades === 'general'">
-                    <label class="ds-label">Reparto de todas las actividades</label>
-                    <SwitchSegmentado
-                      v-model="configCierre.actividades.general"
-                      :opciones="MODOS_ACTIVIDADES"
-                      aria-label="Reparto de las utilidades de todas las actividades"
+                </div>
+              </div>
+              <div v-else-if="configSanciones.tipo === 'diaria'" class="cfg-ajuste cfg-ajuste--corto">
+                <label class="cfg-ajuste__titulo" for="cfg-valor-dia">Multa por día de atraso</label>
+                <div class="cfg-money cfg-ajuste__corto">
+                  <span class="cfg-money__signo" aria-hidden="true">$</span>
+                  <input
+                    id="cfg-valor-dia"
+                    :value="formatNumberWithSeparators(configSanciones.valorPorDia)"
+                    type="text"
+                    inputmode="numeric"
+                    class="ds-input"
+                    placeholder="500"
+                    :disabled="esVisor"
+                    @focus="$event.target.select()"
+                    @input="configSanciones.valorPorDia = leerDinero($event)"
+                  />
+                </div>
+              </div>
+              <div v-else class="mb-5 rounded-2xl bg-superficie-hundida px-3.5 py-1.5 sm:px-4.5">
+                <div
+                  v-for="(nivel, index) in configSanciones.niveles"
+                  :key="index"
+                  class="flex items-center gap-2 border-borde-fuerte py-2"
+                  :class="{ 'border-t': index > 0 }"
+                >
+                  <span class="min-w-0 flex-1 text-[0.9375rem] font-bold text-texto-fuerte">
+                    {{ nivel.cuotas }} {{ nivel.cuotas === 1 ? 'cuota' : 'cuotas' }}
+                  </span>
+                  <div class="cfg-money cfg-ajuste__corto">
+                    <span class="cfg-money__signo" aria-hidden="true">$</span>
+                    <input
+                      :aria-label="`Multa con ${nivel.cuotas} cuotas vencidas`"
+                      :value="formatNumberWithSeparators(nivel.valor)"
+                      type="text"
+                      inputmode="numeric"
+                      class="ds-input"
+                      placeholder="0"
+                      :disabled="esVisor"
+                      @focus="$event.target.select()"
+                      @input="nivel.valor = leerDinero($event)"
                     />
                   </div>
-
-                  <!-- Configuración Individual -->
-                  <ul v-else class="divide-y divide-[color:var(--surface-divider)]">
-                    <li
-                      v-for="tipo in tiposActividades"
-                      :key="tipo.valor"
-                      class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                    >
-                      <div class="min-w-0">
-                        <h4 class="font-semibold text-texto text-sm">{{ tipo.label }}</h4>
-                        <p class="text-xs text-texto-suave mt-0.5">{{ tipo.descripcion }}</p>
-                      </div>
-                      <SwitchSegmentado
-                        v-model="configCierre.actividades[tipo.valor]"
-                        :opciones="MODOS_ACTIVIDADES_TIPO"
-                        :aria-label="`Reparto de ${tipo.label}`"
-                        class="sm:w-64 sm:shrink-0"
-                      />
-                    </li>
-                  </ul>
-                </div>
-
-                <!-- Configuración de Utilidades de Préstamos -->
-                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('repartoPrestamos') }">
-                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('repartoPrestamos')">
-                    <span class="cfg-card__icono"><BanknotesIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Reparto</p>
-                      <h3 class="cfg-card__titulo">Utilidades de préstamos</h3>
-                      <p class="cfg-card__sub">Cómo se reparten los intereses que generaron los préstamos.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.repartoPrestamos }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('repartoPrestamos')" aria-label="Mostrar u ocultar utilidades de préstamos" @click.stop="alternarApartado('repartoPrestamos')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <SwitchSegmentado
-                    v-model="configCierre.prestamos"
-                    :opciones="MODOS_PRESTAMOS"
-                    aria-label="Reparto de las utilidades de préstamos"
-                  />
-                </div>
-
-                <!-- Configuración de Sanciones al cierre -->
-                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('repartoSanciones') }">
-                  <header class="cfg-card__header cfg-card__header--peligro cfg-seccion__header" @click="alternarApartado('repartoSanciones')">
-                    <span class="cfg-card__icono"><ExclamationTriangleIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Reparto</p>
-                      <h3 class="cfg-card__titulo">Sanciones al cierre</h3>
-                      <p class="cfg-card__sub">Cómo se reparten las multas por mora al cerrar.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.repartoSanciones }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('repartoSanciones')" aria-label="Mostrar u ocultar sanciones al cierre" @click.stop="alternarApartado('repartoSanciones')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <SwitchSegmentado
-                    v-model="configCierre.sanciones"
-                    :opciones="MODOS_SANCIONES"
-                    aria-label="Reparto de las sanciones al cierre"
-                  />
-                </div>
-
-                <!--
-                  Utilidades adicionales (ingresos desde el Cuadre de Caja). La explicación
-                  va en línea bajo la cabecera y no en un tooltip flotante: `.cfg-seccion`
-                  tiene `overflow: hidden` y lo recortaría.
-                -->
-                <div class="cfg-seccion mb-5" :class="{ 'is-cerrado': !estaAbierto('adicionales') }">
-                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('adicionales')">
-                    <span class="cfg-card__icono"><ArrowTrendingUpIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0 flex-1">
-                      <p class="cfg-card__overline">Reparto</p>
-                      <h3 class="cfg-card__titulo">Utilidades adicionales</h3>
-                      <p class="cfg-card__sub">Los ingresos a utilidades registrados desde el Cuadre de Caja.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.adicionales }}</p>
-                    </div>
-                    <button
-                      type="button"
-                      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/85 hover:bg-white/15 active:bg-white/25 touch-manipulation"
-                      :aria-expanded="tooltipUtilidadesAdicionales"
-                      aria-controls="ayuda-utilidades-adicionales"
-                      aria-label="Información sobre utilidades adicionales"
-                      @click.stop="tooltipUtilidadesAdicionales = !tooltipUtilidadesAdicionales"
-                    >
-                      <InformationCircleIcon class="w-5 h-5" />
-                    </button>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('adicionales')" aria-label="Mostrar u ocultar utilidades adicionales" @click.stop="alternarApartado('adicionales')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <p
-                    v-show="tooltipUtilidadesAdicionales"
-                    id="ayuda-utilidades-adicionales"
-                    class="mb-4 rounded-lg bg-emerald-50 oscuro:bg-emerald-500/15 px-3 py-2 text-xs leading-snug text-emerald-900 oscuro:text-emerald-300"
+                  <button
+                    v-if="configSanciones.niveles.length > 1 && !esVisor"
+                    type="button"
+                    class="cfg-icono-btn cfg-icono-btn--peligro"
+                    :aria-label="`Eliminar el nivel de ${nivel.cuotas} cuotas`"
+                    @click="eliminarNivel(index)"
                   >
-                    Son las que se ingresan desde el <strong>Cuadre de Caja</strong> con
-                    <em>Ingreso → Utilidades</em> (donaciones, intereses extra, ajustes a favor
-                    del fondo). Los egresos a «utilidades» se restan antes de repartir.
-                  </p>
-                  <SwitchSegmentado
-                    v-model="configCierre.utilidades_adicionales"
-                    :opciones="MODOS_ADICIONALES"
-                    aria-label="Reparto de las utilidades adicionales"
-                  />
+                    <XMarkIcon class="h-5 w-5" aria-hidden="true" />
+                  </button>
                 </div>
-
-                <!--
-                  Ahorro adicional: lo que un socio paga por encima de su cuota y decide
-                  ahorrar. Siempre se le devuelve; aquí solo se elige si además le da más
-                  parte en los repartos proporcionales.
-                -->
-                <div class="cfg-seccion mb-6" :class="{ 'is-cerrado': !estaAbierto('ahorroAdicional') }">
-                  <header class="cfg-card__header cfg-seccion__header" @click="alternarApartado('ahorroAdicional')">
-                    <span class="cfg-card__icono"><BanknotesIcon class="w-5 h-5" /></span>
-                    <div class="min-w-0">
-                      <p class="cfg-card__overline">Reparto</p>
-                      <h3 class="cfg-card__titulo">Ahorro adicional</h3>
-                      <p class="cfg-card__sub">Lo que un socio paga por encima de su cuota y deja ahorrado.</p>
-                      <p class="cfg-card__resumen">{{ resumenApartados.ahorroAdicional }}</p>
-                    </div>
-                  <button type="button" class="cfg-card__plegar" :aria-expanded="estaAbierto('ahorroAdicional')" aria-label="Mostrar u ocultar ahorro adicional" @click.stop="alternarApartado('ahorroAdicional')"><ChevronDownIcon class="w-5 h-5" aria-hidden="true" /></button>
-                  </header>
-                  <SwitchSegmentado
-                    v-model="configCierre.ahorro_adicional"
-                    :opciones="MODOS_AHORRO_ADICIONAL"
-                    aria-label="Si el ahorro adicional cuenta para el reparto proporcional"
-                  />
-                </div>
-              </div>
-
-                </div>
-                </div>
-
-              <!-- Cierra la hoja en móvil: botón a todo el ancho dentro de la misma superficie -->
-              <div class="cfg-guardar">
-                <p class="cfg-guardar__texto">Guarda los cambios de todas las pestañas.</p>
                 <button
+                  v-if="configSanciones.niveles.length < 10 && !esVisor"
                   type="button"
-                  @click="guardarConfigBasica"
-                  :disabled="guardandoBasica || esVisor"
-                  class="ds-btn ds-btn--primary cfg-guardar__boton"
+                  class="flex min-h-11 w-full items-center gap-2 border-t border-borde-fuerte text-[0.9375rem] font-extrabold text-marca-tinta touch-manipulation"
+                  @click="agregarNivel"
                 >
-                  {{ guardandoBasica ? 'Guardando...' : 'Guardar toda la configuración' }}
+                  <PlusIcon class="h-5 w-5" aria-hidden="true" />
+                  Agregar nivel
                 </button>
               </div>
-      </div>
-      </div>
-    </Transition>
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-recargo">Recargo por seguir en mora</label>
+                  <p class="cfg-ajuste__ayuda">Se suma a la multa mientras la cuota siga sin pagarse.</p>
+                </div>
+                <label class="cfg-switch cfg-switch--fila">
+                  <input id="cfg-recargo" v-model="configSanciones.interesesAdicionales.activo" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                  <span class="cfg-switch__pista" aria-hidden="true"></span>
+                </label>
+              </div>
+              <template v-if="configSanciones.interesesAdicionales.activo">
+                <div class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                  <label class="cfg-ajuste__titulo" for="cfg-intereses-dias">Cada</label>
+                  <div class="cfg-sufijo cfg-ajuste__corto">
+                    <input id="cfg-intereses-dias" v-model.number="configSanciones.interesesAdicionales.dias" type="number" class="ds-input" min="1" max="30" inputmode="numeric" :disabled="esVisor" />
+                    <span class="cfg-sufijo__texto" aria-hidden="true">días</span>
+                  </div>
+                </div>
+                <div class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                  <label class="cfg-ajuste__titulo" for="cfg-intereses-valor">Se suman</label>
+                  <div class="cfg-money cfg-ajuste__corto">
+                    <span class="cfg-money__signo" aria-hidden="true">$</span>
+                    <input
+                      id="cfg-intereses-valor"
+                      :value="formatNumberWithSeparators(configSanciones.interesesAdicionales.valor)"
+                      type="text"
+                      inputmode="numeric"
+                      class="ds-input"
+                      placeholder="0"
+                      :disabled="esVisor"
+                      @focus="$event.target.select()"
+                      @input="configSanciones.interesesAdicionales.valor = leerDinero($event)"
+                    />
+                  </div>
+                </div>
+              </template>
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-retiro">Retiro por mora</label>
+                  <p class="cfg-ajuste__ayuda">{{ configSanciones.devolucion.activo
+                      ? 'Sale de la natillera y se le devuelve lo suyo, menos una multa.'
+                      : 'Nadie sale de la natillera por acumular cuotas sin pagar.' }}</p>
+                </div>
+                <label class="cfg-switch cfg-switch--fila">
+                  <input id="cfg-retiro" v-model="configSanciones.devolucion.activo" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                  <span class="cfg-switch__pista" aria-hidden="true"></span>
+                </label>
+              </div>
+              <template v-if="configSanciones.devolucion.activo">
+                <div class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                  <label class="cfg-ajuste__titulo" for="cfg-devolucion-cuotas">Al acumular</label>
+                  <div class="cfg-sufijo cfg-ajuste__corto">
+                    <input id="cfg-devolucion-cuotas" v-model.number="configSanciones.devolucion.cuotasLimite" type="number" class="ds-input" min="1" max="12" inputmode="numeric" :disabled="esVisor" />
+                    <span class="cfg-sufijo__texto" aria-hidden="true">cuotas</span>
+                  </div>
+                </div>
+                <div class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                  <label class="cfg-ajuste__titulo" for="cfg-devolucion-multa">Multa</label>
+                  <div class="cfg-sufijo cfg-ajuste__corto">
+                    <input id="cfg-devolucion-multa" v-model.number="configSanciones.devolucion.porcentajeMulta" type="number" class="ds-input" min="0" max="100" inputmode="decimal" :disabled="esVisor" />
+                    <span class="cfg-sufijo__texto" aria-hidden="true">%</span>
+                  </div>
+                </div>
+                <div class="cfg-ajuste cfg-ajuste--corto cfg-ajuste--hijo">
+                  <label class="cfg-ajuste__titulo" for="cfg-retiro-utilidades">Devolverle también sus utilidades</label>
+                  <label class="cfg-switch cfg-switch--fila">
+                    <input id="cfg-retiro-utilidades" v-model="retiroConUtilidades" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                    <span class="cfg-switch__pista" aria-hidden="true"></span>
+                  </label>
+                </div>
+                <div v-if="retiroConUtilidades" class="cfg-ajuste cfg-ajuste--hijo">
+                  <p class="cfg-ajuste__titulo">La multa se cobra sobre</p>
+                  <SwitchSegmentado v-model="baseMultaRetiro" :opciones="BASES_SANCION_RETIRO" aria-label="Sobre qué se cobra la multa por retiro" :disabled="esVisor" />
+                </div>
+              </template>
+              <ResumenConfiguracion titulo="Resumen de las sanciones" :icono="ExclamationTriangleIcon" :datos="resumenSanciones.datos">
+                <template v-if="resumenSanciones.ejemplo.total > 0" #nota>
+                  <strong>Ejemplo:</strong> una cuota con {{ DIAS_EJEMPLO }} días en mora debe
+                  <strong>${{ formatMoney(resumenSanciones.ejemplo.total) }}</strong> de sanción<template v-if="resumenSanciones.ejemplo.base > 0 && resumenSanciones.ejemplo.intereses > 0">:
+                  ${{ formatMoney(resumenSanciones.ejemplo.base) }} de multa más ${{ formatMoney(resumenSanciones.ejemplo.intereses) }} de recargo</template>.
+                </template>
+              </ResumenConfiguracion>
+            </div>
+
+            <div v-if="tabGeneralActiva === 'portal'" class="cfg-tab">
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-ver-ganancias">Sus ganancias estimadas</label>
+                  <p class="cfg-ajuste__ayuda">{{ configPortal.mostrar_ganancias
+                      ? 'Ve su parte de las utilidades y lo que recibiría al cierre.'
+                      : 'Solo ve lo que ha ahorrado y lo que debe.' }}</p>
+                </div>
+                <label class="cfg-switch cfg-switch--fila">
+                  <input id="cfg-ver-ganancias" v-model="configPortal.mostrar_ganancias" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                  <span class="cfg-switch__pista" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="cfg-ver-sanciones">El detalle de sus sanciones</label>
+                  <p class="cfg-ajuste__ayuda">{{ configPortal.mostrar_sanciones
+                      ? 'Ve cómo se calculó cada una y tus reglas de sanción.'
+                      : 'Solo ve el total que ha pagado en sanciones.' }}</p>
+                </div>
+                <label class="cfg-switch cfg-switch--fila">
+                  <input id="cfg-ver-sanciones" v-model="configPortal.mostrar_sanciones" type="checkbox" class="cfg-switch__input" :disabled="esVisor" />
+                  <span class="cfg-switch__pista" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="cfg-ajuste cfg-ajuste--ancho">
+                <div class="cfg-ajuste__texto">
+                  <p id="cfg-ver-grupo" class="cfg-ajuste__titulo">Lo que ve del grupo</p>
+                  <p class="cfg-ajuste__ayuda">Nunca teléfonos, documentos, correos ni saldos de otros socios.</p>
+                </div>
+                <div role="radiogroup" aria-labelledby="cfg-ver-grupo">
+                  <label v-for="nivel in NIVELES_TRANSPARENCIA" :key="nivel.value" class="cfg-radio">
+                    <input v-model="configPortal.nivel_transparencia" type="radio" name="cfg-nivel-transparencia" :value="nivel.value" class="cfg-radio__input" :disabled="esVisor" />
+                    <span class="min-w-0">
+                      <span class="cfg-ajuste__titulo">{{ nivel.label }}</span>
+                      <span class="cfg-ajuste__ayuda">{{ nivel.ayuda }}</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <ResumenConfiguracion titulo="Resumen del portal" :icono="DevicePhoneMobileIcon" :datos="resumenPortal.datos">
+                <template v-if="resumenPortal.nota" #nota>{{ resumenPortal.nota }}</template>
+              </ResumenConfiguracion>
+            </div>
+
+            <div v-if="tabGeneralActiva === 'cierre'" class="cfg-tab">
+              <!-- Va lo primero porque se descuenta ANTES de repartir: lo de abajo se aplica sobre lo que quede -->
+              <div class="cfg-ajuste cfg-ajuste--corto">
+                <div class="cfg-ajuste__texto">
+                  <label class="cfg-ajuste__titulo" for="admin-porcentaje">Gastos de administración</label>
+                  <p class="cfg-ajuste__ayuda">Se apartan antes de repartir. En 0 no se descuenta nada.</p>
+                </div>
+                <div class="cfg-sufijo cfg-ajuste__corto">
+                  <input id="admin-porcentaje" v-model.number="configCierre.administracion.porcentaje" type="number" class="ds-input" min="0" max="100" step="0.1" inputmode="decimal" placeholder="0" :disabled="esVisor" />
+                  <span class="cfg-sufijo__texto" aria-hidden="true">%</span>
+                </div>
+              </div>
+              <div v-if="Number(configCierre.administracion.porcentaje) > 0" class="cfg-ajuste cfg-ajuste--hijo">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Se calculan sobre</p>
+                  <!-- Un «2 %» no dice nada hasta que se ve cuánto es en pesos -->
+                  <p class="cfg-ajuste__ayuda">
+                    <template v-if="baseAdministracion.cargando">Calculando con los datos de hoy…</template>
+                    <template v-else-if="baseAdministracion.total > 0">
+                      Hoy serían <strong class="text-texto-fuerte">${{ formatMoney(montoAdministracionEstimado) }}</strong>
+                      y quedarían ${{ formatMoney(baseAdministracion.total - montoAdministracionEstimado) }}.
+                    </template>
+                    <template v-else>Todavía no hay nada recogido para estimarlo.</template>
+                  </p>
+                </div>
+                <SwitchSegmentado v-model="configCierre.administracion.base" :opciones="BASES_ADMINISTRACION" aria-label="Sobre qué se calculan los gastos de administración" :disabled="esVisor" />
+              </div>
+              <div class="cfg-subtitulo">
+                <h3>Reparto entre los socios</h3>
+                <p><strong>Equitativa:</strong> todos reciben lo mismo. <strong>Proporcional:</strong> recibe más quien más ahorró.</p>
+              </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Utilidades de actividades</p>
+                </div>
+                <SwitchSegmentado v-model="repartoActividades" :opciones="MODOS_ACTIVIDADES" aria-label="Reparto de las utilidades de actividades" :disabled="esVisor" />
+              </div>
+              <template v-if="configCierre.modoActividades === 'individual'">
+                <div v-for="tipo in tiposActividades" :key="tipo.valor" class="cfg-ajuste cfg-ajuste--hijo">
+                  <p class="cfg-ajuste__titulo">{{ tipo.label }}</p>
+                  <SwitchSegmentado v-model="configCierre.actividades[tipo.valor]" :opciones="MODOS_REPARTO" :aria-label="`Reparto de ${tipo.label}`" :disabled="esVisor" />
+                </div>
+              </template>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Intereses de préstamos</p>
+                </div>
+                <SwitchSegmentado v-model="configCierre.prestamos" :opciones="MODOS_REPARTO" aria-label="Reparto de los intereses de préstamos" :disabled="esVisor" />
+              </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Sanciones por mora</p>
+                </div>
+                <SwitchSegmentado v-model="configCierre.sanciones" :opciones="MODOS_REPARTO" aria-label="Reparto de las sanciones por mora" :disabled="esVisor" />
+              </div>
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Utilidades adicionales</p>
+                  <p class="cfg-ajuste__ayuda">Ingresos a utilidades del Cuadre de Caja, menos sus egresos.</p>
+                </div>
+                <SwitchSegmentado v-model="configCierre.utilidades_adicionales" :opciones="MODOS_REPARTO" aria-label="Reparto de las utilidades adicionales" :disabled="esVisor" />
+              </div>
+              <!-- Siempre se le devuelve; aquí solo se elige si además le da más parte en los repartos proporcionales -->
+              <div class="cfg-ajuste">
+                <div class="cfg-ajuste__texto">
+                  <p class="cfg-ajuste__titulo">Ahorro adicional</p>
+                  <p class="cfg-ajuste__ayuda">{{ configCierre.ahorro_adicional === 'devuelve'
+                      ? 'Lo pagado de más se le devuelve, sin darle más utilidades.'
+                      : 'Lo pagado de más se le devuelve y suma en el reparto proporcional.' }}</p>
+                </div>
+                <SwitchSegmentado v-model="configCierre.ahorro_adicional" :opciones="MODOS_AHORRO_ADICIONAL" aria-label="Si el ahorro adicional cuenta para el reparto proporcional" :disabled="esVisor" />
+              </div>
+              <ResumenConfiguracion titulo="Resumen del cierre" :icono="ArchiveBoxIcon" :datos="resumenCierre.datos">
+                <template #nota>{{ resumenCierre.nota }}</template>
+              </ResumenConfiguracion>
+            </div>
+
+            <div class="cfg-guardar">
+              <div v-if="mensaje && !seccionActiva" role="status" class="cfg-aviso" :class="mensaje.tipo === 'exito' ? 'bg-exito-suave text-exito' : 'bg-peligro-suave text-peligro'">
+                <component :is="mensaje.tipo === 'exito' ? CheckCircleIcon : ExclamationCircleIcon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                {{ mensaje.texto }}
+              </div>
+              <p v-else class="cfg-guardar__texto">{{ esVisor ? 'Solo puedes ver esta configuración.' : hayCambios ? 'Tienes cambios sin guardar' : 'Todo está guardado' }}</p>
+              <div v-if="!esVisor" class="cfg-guardar__botones">
+                <button v-if="hayCambios" type="button" class="ds-btn ds-btn--secondary cfg-guardar__boton" :disabled="guardandoBasica" @click="descartarCambios">Descartar</button>
+                <button type="button" class="ds-btn ds-btn--primary cfg-guardar__boton" :disabled="guardandoBasica || !hayCambios" @click="guardarConfigBasica">
+                  {{ guardandoBasica ? 'Guardando...' : 'Guardar cambios' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!--
@@ -1729,7 +951,7 @@
 
 
       <!-- === REASIGNAR NATILLERA (Solo Superusuario) === -->
-      <div v-if="esSuperUsuario" class="space-y-3">
+      <div v-if="esSuperUsuario" class="space-y-3" :class="{ 'max-lg:hidden': seccionElegida }">
         <button
           @click="seccionActiva = seccionActiva === 'reasignar' ? null : 'reasignar'"
           :class="[
@@ -1870,28 +1092,10 @@
         </Transition>
       </div>
 
-      <!-- === ADMINISTRADORES: página propia (AdministradoresNatillera.vue) === -->
-      <router-link
-        :to="{ name: 'AdministradoresNatillera', params: { id } }"
-        class="w-full relative overflow-hidden rounded-2xl border bg-superficie-tarjeta border-borde shadow-sm hover:border-borde-fuerte hover:shadow-md transition-all duration-300 touch-manipulation block"
-      >
-        <div class="relative p-4 sm:p-5 flex items-center gap-4">
-          <div class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 bg-[var(--brand-primary-soft)]">
-            <UserGroupIcon class="w-6 h-6 text-[var(--brand-primary)]" />
-          </div>
-          <div class="flex-1 text-left min-w-0">
-            <h3 class="text-lg font-display font-bold text-texto">Administradores</h3>
-            <p class="text-sm text-texto-suave">Quién puede entrar a esta natillera y qué puede hacer</p>
-          </div>
-          <div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-superficie-hundida">
-            <ChevronRightIcon class="w-5 h-5 text-texto-suave" />
-          </div>
-        </div>
-      </router-link>
     </div>
 
     <!-- Mensaje de éxito/error -->
-    <div v-if="mensaje" :class="[
+    <div v-if="mensaje && seccionActiva" :class="[
       'p-3 rounded-xl text-sm flex items-center gap-2',
       mensaje.tipo === 'exito' ? 'bg-green-50 oscuro:bg-green-500/15 text-green-700 oscuro:text-green-300 border border-green-200 oscuro:border-green-500/30' : 'bg-red-50 oscuro:bg-red-500/15 text-red-700 oscuro:text-red-300 border border-red-200 oscuro:border-red-500/30'
     ]">
@@ -1904,27 +1108,26 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { cargarNivelesNatillera } from '../../composables/usePermisosNatillera'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useNatillerasStore } from '../../stores/natilleras'
 import { useConfiguracionStore } from '../../stores/configuracion'
 import { useUsersStore } from '../../stores/users'
 import { useColaboradoresStore } from '../../stores/colaboradores'
 import { useCuotasStore } from '../../stores/cuotas'
-import { parseReglasInteresPrestamo } from '../../utils/natilleraPrestamos'
+import { parseReglasInteresPrestamo, errorRangosInteres, normalizarRangosInteres, rangosInteresIniciales, tasaSegunMonto } from '../../utils/natilleraPrestamos'
 import { supabase } from '../../lib/supabase'
 import { calcularUtilidadesReales } from '../../composables/useUtilidadesReales'
 import CargaCaja from '../../components/carga/CargaCaja.vue'
 
 import BackButton from '../../components/BackButton.vue'
+import ResumenConfiguracion from '../../components/natilleras/ResumenConfiguracion.vue'
+import { calcularSancion } from '../../utils/calculoSanciones'
+import RangosInteresPrestamo from '../../components/prestamos/RangosInteresPrestamo.vue'
 import SwitchSegmentado from '../../components/SwitchSegmentado.vue'
 import { useBodyScrollLock } from '../../composables/useBodyScrollLock'
-import { 
-  ArrowLeftIcon,
-  ArrowLongRightIcon,
+import {
   CalendarDaysIcon,
-  CalendarIcon,
   ClockIcon,
-  CheckIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
   ExclamationTriangleIcon,
@@ -1932,29 +1135,22 @@ import {
   UserIcon,
   UsersIcon,
   UserGroupIcon,
-  EyeIcon,
   ArrowPathIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   Cog6ToothIcon,
-  CurrencyDollarIcon,
-  ChartBarIcon,
   XMarkIcon,
   PlusIcon,
   MagnifyingGlassIcon,
   BanknotesIcon,
-  ArrowTrendingUpIcon,
   ClipboardDocumentListIcon,
   ArchiveBoxIcon,
-  DevicePhoneMobileIcon,
-  SparklesIcon,
-  InformationCircleIcon,
-  ScaleIcon
+  DevicePhoneMobileIcon
 } from '@heroicons/vue/24/outline'
 
 const route = useRoute()
+const router = useRouter()
 const natillerasStore = useNatillerasStore()
 const configStore = useConfiguracionStore()
 const usersStore = useUsersStore()
@@ -1969,258 +1165,148 @@ const guardandoSanciones = ref(false)
 const guardandoReasignacion = ref(false)
 const mensaje = ref(null)
 const textareaIndividual = ref(null)
-const seccionActiva = ref('basica') // 'basica' por defecto (Configuración General desplegada), 'mensajes', 'reasignar', 'colaboradores' o null
+const seccionActiva = ref(null) // Bloques plegables de debajo de la hoja: 'mensajes', 'reasignar' o null
 // Interruptor de la sección de Mensajes: apagada hasta que se retome (no se borró nada).
 const MOSTRAR_SECCION_MENSAJES = false
-const tabGeneralActiva = ref('basica') // 'basica' | 'periodo' | 'cierre' | 'sanciones' (tabs dentro de Configuración General)
-// Pestañas de Configuración General: la lista vive aquí para no repetir cinco botones
-// casi idénticos en el template.
+
+// Secciones de la hoja. La abierta sale de `?seccion=` (ver la plantilla).
+const SECCIONES = [
+  { value: 'basica', titulo: 'Información básica', icono: ClipboardDocumentListIcon },
+  { value: 'periodo', titulo: 'Período', icono: CalendarDaysIcon },
+  { value: 'prestamos', titulo: 'Préstamos', icono: BanknotesIcon },
+  { value: 'sanciones', titulo: 'Sanciones por mora', icono: ExclamationTriangleIcon },
+  { value: 'cierre', titulo: 'Cierre de natillera', icono: ArchiveBoxIcon },
+  { value: 'portal', titulo: 'Portal de socios', icono: DevicePhoneMobileIcon }
+]
+const seccionElegida = computed(() => SECCIONES.some(s => s.value === route.query.seccion))
+const tabGeneralActiva = computed(() => (seccionElegida.value ? route.query.seccion : 'basica'))
+const seccionActual = computed(() => SECCIONES.find(s => s.value === tabGeneralActiva.value))
+
+function irASeccion(valor) {
+  if (seccionElegida.value && valor === tabGeneralActiva.value) return
+  const destino = { query: { ...route.query, seccion: valor } }
+  // Solo desde la lista del móvil se añade historial: ahí «atrás» debe volver a la lista.
+  // En escritorio sería recorrer una a una las secciones vistas antes de salir.
+  const listaAparte = !window.matchMedia('(min-width: 1024px)').matches && !seccionElegida.value
+  if (listaAparte) router.push(destino)
+  else router.replace(destino)
+}
+
+function volverALista() {
+  // Entrada directa con `?seccion=`: no hay lista detrás y back() sacaría de la página
+  const anterior = String(window.history.state?.back || '')
+  if (anterior.split('?')[0] === route.path) {
+    router.back()
+    return
+  }
+  const { seccion, ...query } = route.query
+  router.replace({ query })
+}
+
+// El router no toca el scroll cuando solo cambia la query. En <lg quien se desplaza es
+// <main>; en escritorio, la ventana.
+watch(() => route.query.seccion, () => {
+  nextTick(() => {
+    document.querySelector('main.overflow-y-auto')?.scrollTo(0, 0)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  })
+})
+
+const tieneInterruptor = computed(() => ['prestamos', 'sanciones'].includes(tabGeneralActiva.value))
+const seccionEncendida = computed({
+  get: () => (tabGeneralActiva.value === 'prestamos' ? configPrestamos.value.activo : configSanciones.value.activa),
+  set: (valor) => {
+    if (tabGeneralActiva.value === 'prestamos') configPrestamos.value.activo = valor
+    else configSanciones.value.activa = valor
+  }
+})
+const descripcionSeccion = computed(() => ({
+  basica: 'Cómo se llama y cada cuánto se cobra.',
+  periodo: 'Cuándo empieza y termina, y cuándo hay mora.',
+  prestamos: configPrestamos.value.activo ? 'Los socios pueden pedir prestado.' : 'Apagados: no se pueden crear préstamos.',
+  sanciones: configSanciones.value.activa ? 'Se cobra multa a quien se atrase.' : 'Apagadas: nadie paga multa por atrasarse.',
+  cierre: 'Cómo se reparte el dinero al terminar.',
+  portal: 'Qué ve cada socio cuando entra.'
+})[tabGeneralActiva.value])
+
 // Reparto al cierre: los dos modos posibles, con la explicación propia de cada contexto.
-const MODOS_CONFIG_ACTIVIDADES = [
-  { value: 'general', label: 'General', ayuda: 'El mismo reparto para todas las actividades' },
-  { value: 'individual', label: 'Individual', ayuda: 'Un reparto distinto para cada tipo de actividad' }
+const MODOS_REPARTO = [
+  { value: 'equitativa', label: 'Equitativa' },
+  { value: 'proporcional', label: 'Proporcional' }
 ]
-const MODOS_ACTIVIDADES = [
-  { value: 'equitativa', label: 'Equitativa', ayuda: 'Las utilidades se reparten a partes iguales entre todos los socios' },
-  { value: 'proporcional', label: 'Proporcional', ayuda: 'Las utilidades se reparten según lo ahorrado por cada socio' }
-]
-const MODOS_ACTIVIDADES_TIPO = [
-  { value: 'equitativa', label: 'Equitativa', ayuda: 'A partes iguales' },
-  { value: 'proporcional', label: 'Proporcional', ayuda: 'Según lo ahorrado' }
-]
-const MODOS_PRESTAMOS = [
-  { value: 'equitativa', label: 'Equitativa', ayuda: 'Los intereses se reparten a partes iguales entre todos los socios' },
-  { value: 'proporcional', label: 'Proporcional', ayuda: 'Los intereses se reparten según lo ahorrado por cada socio' }
-]
-const MODOS_SANCIONES = [
-  { value: 'equitativa', label: 'Equitativa', ayuda: 'Las multas se reparten a partes iguales entre todos los socios' },
-  { value: 'proporcional', label: 'Proporcional', ayuda: 'Las multas se reparten según lo ahorrado por cada socio' }
-]
+// «Por tipo» no es un reparto sino el modo individual: en pantalla es una sola decisión
+const MODOS_ACTIVIDADES = [...MODOS_REPARTO, { value: 'individual', label: 'Por tipo' }]
+const repartoActividades = computed({
+  get: () => (configCierre.value.modoActividades === 'individual' ? 'individual' : configCierre.value.actividades.general),
+  set: (valor) => {
+    configCierre.value.modoActividades = valor === 'individual' ? 'individual' : 'general'
+    if (valor !== 'individual') configCierre.value.actividades.general = valor
+  }
+})
 // En el switch como texto (solo acepta texto o número); se guarda como booleano.
 const MODOS_AHORRO_ADICIONAL = [
-  { value: 'cuenta', label: 'Cuenta para el reparto', ayuda: 'Se le devuelve y suma a su ahorro en los repartos proporcionales' },
-  { value: 'devuelve', label: 'Solo se devuelve', ayuda: 'Se le devuelve en el cierre, pero no le da más utilidades' }
-]
-const MODOS_ADICIONALES = [
-  { value: 'equitativa', label: 'Equitativa', ayuda: 'Las utilidades adicionales se reparten a partes iguales entre todos los socios' },
-  { value: 'proporcional', label: 'Proporcional', ayuda: 'Las utilidades adicionales se reparten según lo ahorrado por cada socio' }
+  { value: 'cuenta', label: 'Suma al reparto' },
+  { value: 'devuelve', label: 'Solo se devuelve' }
 ]
 
-// Tipos de sanción por mora, para no repetir tres botones iguales en el template.
 const TIPOS_SANCION = [
-  { value: 'simple', label: 'Simple', ayuda: 'Un valor fijo', icono: CurrencyDollarIcon },
-  { value: 'escalonada', label: 'Escalonada', ayuda: 'Sube con las cuotas', icono: ChartBarIcon },
-  { value: 'diaria', label: 'Por día', ayuda: 'Por día de atraso', icono: ClockIcon }
+  { value: 'simple', label: 'Simple' },
+  { value: 'escalonada', label: 'Escalonada' },
+  { value: 'diaria', label: 'Por día' }
 ]
-
-const menuTipoSancion = ref(false)
-const selectTipoSancion = ref(null)
-const tipoSancionActivo = computed(
-  () => TIPOS_SANCION.find(t => t.value === configSanciones.value.tipo) || TIPOS_SANCION[0]
-)
-
-function elegirTipoSancion(valor) {
-  configSanciones.value.tipo = valor
-  menuTipoSancion.value = false
+// Aparte de las opciones para que SwitchSegmentado no la repita debajo del control
+const AYUDA_SANCION = {
+  simple: 'Un valor fijo por cada cuota en mora',
+  escalonada: 'La multa sube con las cuotas vencidas',
+  diaria: 'Un valor por cada día, pasados los días de gracia'
 }
+const ayudaSancion = computed(() => AYUDA_SANCION[configSanciones.value.tipo] || AYUDA_SANCION.simple)
 
-// Cerrar al tocar fuera o con Escape. En iOS el `click` fuera solo llega si el documento
-// tiene algo que lo reciba, por eso se escucha también `touchstart`.
-function alTocarFueraTipoSancion(evento) {
-  if (menuTipoSancion.value && !selectTipoSancion.value?.contains(evento.target)) menuTipoSancion.value = false
-  if (menuPeriodicidad.value && !selectPeriodicidad.value?.contains(evento.target)) menuPeriodicidad.value = false
-}
-function alTeclaTipoSancion(evento) {
-  if (evento.key !== 'Escape') return
-  menuTipoSancion.value = false
-  menuPeriodicidad.value = false
-}
-
-onMounted(() => {
-  document.addEventListener('click', alTocarFueraTipoSancion)
-  document.addEventListener('touchstart', alTocarFueraTipoSancion, { passive: true })
-  document.addEventListener('keydown', alTeclaTipoSancion)
-})
-onUnmounted(() => {
-  document.removeEventListener('click', alTocarFueraTipoSancion)
-  document.removeEventListener('touchstart', alTocarFueraTipoSancion)
-  document.removeEventListener('keydown', alTeclaTipoSancion)
+// Cuántos meses del período caen en cada año: pinta la barra del resumen
+const mesesPorAnio = computed(() => {
+  const { mes_inicio, anio_inicio, mes_fin, anio } = configPeriodo.value
+  const tramos = []
+  for (let a = Number(anio_inicio); a <= Number(anio); a++) {
+    const primero = a === Number(anio_inicio) ? Number(mes_inicio) : 1
+    const ultimo = a === Number(anio) ? Number(mes_fin) : 12
+    if (ultimo >= primero) tramos.push({ anio: a, meses: ultimo - primero + 1 })
+  }
+  return tramos
 })
 
-/*
- * Móvil: los apartados de cada pestaña son un acordeón con un solo apartado abierto, y
- * los cerrados muestran su valor en una línea. En escritorio todo sigue abierto: hay sitio
- * de sobra y plegar solo escondería información.
- */
-const MEDIA_MOVIL_CFG = '(max-width: 639px)'
-const esMovilCfg = ref(false)
-let consultaMovilCfg = null
-function alCambiarMovilCfg(evento) {
-  esMovilCfg.value = evento.matches
-}
-onMounted(() => {
-  if (typeof window === 'undefined' || !window.matchMedia) return
-  consultaMovilCfg = window.matchMedia(MEDIA_MOVIL_CFG)
-  esMovilCfg.value = consultaMovilCfg.matches
-  // `addListener` para Safari < 14, que no tiene `addEventListener` en MediaQueryList
-  if (consultaMovilCfg.addEventListener) consultaMovilCfg.addEventListener('change', alCambiarMovilCfg)
-  else consultaMovilCfg.addListener(alCambiarMovilCfg)
-})
-onUnmounted(() => {
-  if (!consultaMovilCfg) return
-  if (consultaMovilCfg.removeEventListener) consultaMovilCfg.removeEventListener('change', alCambiarMovilCfg)
-  else consultaMovilCfg.removeListener(alCambiarMovilCfg)
-})
+const nombreMes = numero => meses.find(m => m.value === Number(numero))?.label || ''
+const etiquetaMes = numero => nombreMes(numero).slice(0, 3)
 
-// El primero de cada pestaña arranca abierto para que al entrar ya se vea un formulario
-const apartadoAbierto = ref({
-  basica: 'identidad',
-  periodo: 'rango',
-  prestamos: 'condiciones',
-  sanciones: 'tipo',
-  portal: 'ganancias',
-  cierre: 'administracion'
-})
-function estaAbierto(clave) {
-  return !esMovilCfg.value || apartadoAbierto.value[tabGeneralActiva.value] === clave
-}
-function alternarApartado(clave) {
-  if (!esMovilCfg.value) return
-  const tab = tabGeneralActiva.value
-  apartadoAbierto.value = { ...apartadoAbierto.value, [tab]: apartadoAbierto.value[tab] === clave ? null : clave }
-}
-
-const etiquetaReparto = valor => (valor === 'proporcional' ? 'Proporcional' : 'Equitativa')
-const etiquetaMes = numero => meses.find(m => m.value === Number(numero))?.label?.slice(0, 3) || ''
-
-// Lo que dice cada apartado cerrado: el valor, no la explicación
-const resumenApartados = computed(() => {
-  const b = configBasica.value
+// Valor actual de cada sección, para verlo en el menú sin tener que abrirla
+const resumenSecciones = computed(() => {
   const per = configPeriodo.value
   const pre = configPrestamos.value
   const san = configSanciones.value
-  const cie = configCierre.value
-  const dev = san.devolucion || {}
-  const rec = san.interesesAdicionales || {}
-  const fechaInicio = b.fecha_inicio
-    ? new Date(`${b.fecha_inicio}T00:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })
-    : 'sin fecha'
-  const tipo = {
-    simple: `Simple · $${formatMoney(san.valorFijo)} por cuota`,
+  const administracion = Number(configCierre.value.administracion?.porcentaje) || 0
+  const cuantosRangos = `${pre.rangos.length} ${pre.rangos.length === 1 ? 'rango' : 'rangos'} de interés`
+  const tipoSancion = {
+    simple: `Valor fijo · $${formatMoney(san.valorFijo)}`,
     escalonada: `Escalonada · ${san.niveles?.length || 0} niveles`,
     diaria: `Por día · $${formatMoney(san.valorPorDia)}`
-  }[san.tipo] || 'Simple'
+  }[san.tipo]
   return {
-    identidad: b.nombre || 'Sin nombre',
-    ritmo: `${periodicidadActiva.value.label} · desde ${fechaInicio}`,
-    rango: `${etiquetaMes(per.mes_inicio)} ${per.anio_inicio} a ${etiquetaMes(per.mes_fin)} ${per.anio} · ${cantidadMesesPeriodo.value} meses`,
-    gracia: `${configDiasGracia.value.dias_gracia} ${configDiasGracia.value.dias_gracia === 1 ? 'día' : 'días'}`,
-    condiciones: `${pre.porcentaje} % mensual · hasta ${pre.plazo_maximo} meses`,
-    mora: Number(pre.tasa_mora) > 0
-      ? `${pre.tasa_mora} % mensual${pre.dias_gracia_activo ? ` · ${pre.dias_gracia} días de gracia` : ''}`
-      : 'Sin interés de mora',
-    tipo,
-    recargo: rec.activo ? `Cada ${rec.dias} días · $${formatMoney(rec.valor)}` : 'Apagado',
-    devolucion: dev.activo
-      ? `${dev.cuotasLimite} cuotas · ${dev.porcentajeMulta} %${dev.sinUtilidades ? '' : ' · con utilidades'}`
-      : 'Apagado',
-    ganancias: configPortal.value.mostrar_ganancias ? 'Las ve' : 'No las ve',
-    detalleSanciones: configPortal.value.mostrar_sanciones ? 'Lo ve' : 'No lo ve',
-    transparencia: NIVELES_TRANSPARENCIA.find(n => n.value === configPortal.value.nivel_transparencia)?.label || '',
-    administracion: `${cie.administracion?.porcentaje || 0} % · ${cie.administracion?.base === 'utilidades' ? 'solo utilidades' : 'todo lo recogido'}`,
-    actividades: cie.modoActividades === 'individual' ? 'Una por una' : `${etiquetaReparto(cie.actividades?.general)} · todas igual`,
-    repartoPrestamos: etiquetaReparto(cie.prestamos),
-    repartoSanciones: etiquetaReparto(cie.sanciones),
-    adicionales: etiquetaReparto(cie.utilidades_adicionales),
-    ahorroAdicional: cie.ahorro_adicional === 'devuelve' ? 'Solo se devuelve' : 'Cuenta para el reparto'
+    basica: `${configBasica.value.nombre || 'Sin nombre'} · ${periodicidadActiva.value.label}`,
+    periodo: `${etiquetaMes(per.mes_inicio)} ${per.anio_inicio} a ${etiquetaMes(per.mes_fin)} ${per.anio}`,
+    prestamos: pre.activo ? `${pre.rangos_activo ? cuantosRangos : `${pre.porcentaje} % mensual`} · ${pre.plazo_maximo} meses` : 'Apagados',
+    sanciones: san.activa ? tipoSancion : 'Apagadas',
+    cierre: administracion > 0 ? `${administracion} % de administración` : 'Sin gastos de administración',
+    portal: configPortal.value.mostrar_ganancias ? 'Ven sus ganancias' : 'No ven sus ganancias'
   }
 })
 
 const OPCIONES_PERIODICIDAD = [
-  { value: 'quincenal', label: 'Quincenal', ayuda: 'Dos cuotas al mes', icono: CalendarDaysIcon },
-  { value: 'mensual', label: 'Mensual', ayuda: 'Una cuota al mes', icono: CalendarIcon }
+  { value: 'quincenal', label: 'Quincenal' },
+  { value: 'mensual', label: 'Mensual' }
 ]
+const periodicidadActiva = computed(() => (configBasica.value.periodicidad === 'mensual'
+  ? { label: 'Mensual', ayuda: 'Una cuota al mes' }
+  : { label: 'Quincenal', ayuda: 'Dos cuotas al mes' }))
 
-const menuPeriodicidad = ref(false)
-const selectPeriodicidad = ref(null)
-const periodicidadActiva = computed(
-  () => OPCIONES_PERIODICIDAD.find(o => o.value === configBasica.value.periodicidad) || OPCIONES_PERIODICIDAD[0]
-)
-
-function elegirPeriodicidad(valor) {
-  configBasica.value.periodicidad = valor
-  menuPeriodicidad.value = false
-}
-
-const TABS_GENERAL = [
-  { value: 'basica', corto: 'Básica', largo: 'Información básica', icono: CurrencyDollarIcon },
-  { value: 'periodo', corto: 'Período', largo: 'Período', icono: CalendarDaysIcon },
-  { value: 'prestamos', corto: 'Préstamos', largo: 'Préstamos', icono: BanknotesIcon },
-  { value: 'sanciones', corto: 'Sanciones', largo: 'Sanciones por mora', icono: ExclamationTriangleIcon },
-  { value: 'cierre', corto: 'Cierre', largo: 'Cierre de natillera', icono: ArchiveBoxIcon },
-  { value: 'portal', corto: 'Portal', largo: 'Portal de socios', icono: DevicePhoneMobileIcon }
-]
-
-/*
- * En móvil las cinco pestañas no caben y la fila hace scroll. Sin una señal, parece que
- * solo hay tres: estas sombras laterales aparecen solo mientras quede fila por ese lado.
- */
-const listaTabsGeneral = ref(null)
-const hayMasTabsDerecha = ref(false)
-const hayMasTabsIzquierda = ref(false)
-let rafSombraTabs = null
-
-function actualizarSombraTabs() {
-  const el = listaTabsGeneral.value
-  if (!el) {
-    hayMasTabsDerecha.value = false
-    hayMasTabsIzquierda.value = false
-    return
-  }
-  hayMasTabsIzquierda.value = el.scrollLeft > 1
-  hayMasTabsDerecha.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
-}
-
-function programarSombraTabs() {
-  if (rafSombraTabs != null) cancelAnimationFrame(rafSombraTabs)
-  rafSombraTabs = requestAnimationFrame(() => {
-    rafSombraTabs = null
-    actualizarSombraTabs()
-  })
-}
-
-// Desplaza la fila algo menos de un ancho visible, para que quede solapamiento.
-function desplazarTabs(direccion) {
-  const el = listaTabsGeneral.value
-  if (!el) return
-  const salto = direccion * Math.round(el.clientWidth * 0.7)
-  /*
-   * Safari anterior a 15.4 ignora `scrollBy` con objeto de opciones —no lanza, sencillamente
-   * no hace nada— y la flecha se quedaría muerta. Si el navegador no declara soporte de
-   * scroll suave, se mueve el scroll a pelo.
-   */
-  const admiteSuave = typeof document !== 'undefined' && 'scrollBehavior' in document.documentElement.style
-  if (admiteSuave) {
-    el.scrollBy({ left: salto, behavior: 'smooth' })
-  } else {
-    el.scrollLeft += salto
-  }
-  nextTick(() => programarSombraTabs())
-}
-
-// Al elegir una pestaña, centrarla: si estaba medio tapada, deja ver que hay más al lado.
-function seleccionarTabGeneral(valor, evento) {
-  tabGeneralActiva.value = valor
-  const boton = evento?.currentTarget
-  if (boton && typeof boton.scrollIntoView === 'function') {
-    boton.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-  }
-  nextTick(() => programarSombraTabs())
-}
-
-watch([() => seccionActiva.value, () => tabGeneralActiva.value], () => {
-  nextTick(() => programarSombraTabs())
-})
 const tipoMensajeActivo = ref('individual') // 'individual', 'general', 'mora', 'pendiente'
 const esVisor = ref(false)
 
@@ -2329,12 +1415,9 @@ const NIVELES_TRANSPARENCIA = [
   { value: 2, label: 'Quién está al día', ayuda: 'Además: nombre y estado de cada socio. Nunca montos.' }
 ]
 
-/** Atajos: el 2 % es lo que suele fijar el reglamento; el 0 sirve para desactivarlo. */
-const PORCENTAJES_ADMINISTRACION = [0, 1, 2, 3]
-
 const BASES_ADMINISTRACION = [
-  { valor: 'total', titulo: 'Todo lo recogido', detalle: 'Ahorros + utilidades' },
-  { valor: 'utilidades', titulo: 'Solo utilidades', detalle: 'Sin tocar el ahorro' }
+  { value: 'total', label: 'Todo lo recogido' },
+  { value: 'utilidades', label: 'Solo utilidades' }
 ]
 
 /*
@@ -2413,15 +1496,14 @@ watch([tabGeneralActiva, () => natillera.value?.id], ([tab, natId]) => {
   if (tab === 'cierre' && natId && !baseAdministracion.value.cargado) cargarBaseAdministracion()
 }, { immediate: true })
 
-const tooltipUtilidadesAdicionales = ref(false)
 
 // Tipos de actividades disponibles
 const tiposActividades = [
-  { valor: 'rifa', label: '🎟️ Rifas', descripcion: 'Utilidades generadas por rifas' },
-  { valor: 'bingo', label: '🎱 Bingos', descripcion: 'Utilidades generadas por bingos' },
-  { valor: 'venta', label: '🛒 Ventas', descripcion: 'Utilidades generadas por ventas' },
-  { valor: 'evento', label: '🎉 Eventos', descripcion: 'Utilidades generadas por eventos' },
-  { valor: 'otro', label: '📋 Otras actividades', descripcion: 'Utilidades de otras actividades' }
+  { valor: 'rifa', label: 'Rifas' },
+  { valor: 'bingo', label: 'Bingos' },
+  { valor: 'venta', label: 'Ventas' },
+  { valor: 'evento', label: 'Eventos' },
+  { valor: 'otro', label: 'Otras actividades' }
 ]
 
 // Generar lista de años (desde 2 años atrás hasta 5 años adelante)
@@ -2468,6 +1550,158 @@ const configDiasGracia = ref({
 // Reglas de préstamos (reglas_interes): interés, plazo máximo y tasa de mora
 const configPrestamos = ref(parseReglasInteresPrestamo(null))
 
+// Lo que quedará para un préstamo nuevo, dicho como lo entendería un socio
+const MONTO_EJEMPLO = 500000
+const resumenPrestamos = computed(() => {
+  const pre = configPrestamos.value
+  const pct = valor => `${(Number(valor) || 0).toLocaleString('es-CO')} %`
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
+
+  // A medio escribir, un rango incompleto daría un ejemplo falso: mejor sin ejemplo
+  const rangos = pre.rangos_activo ? normalizarRangosInteres(pre.rangos) : []
+  const incompleto = pre.rangos_activo && rangos.length === 0
+  const tasas = rangos.map(r => r.porcentaje)
+  const menor = Math.min(...tasas)
+  const mayor = Math.max(...tasas)
+  let interes = { valor: pct(pre.porcentaje), detalle: 'al mes, igual para todos' }
+  if (incompleto) interes = { valor: 'Sin definir', detalle: 'completa los rangos' }
+  else if (rangos.length > 0) interes = { valor: menor === mayor ? pct(menor) : `${menor.toLocaleString('es-CO')} a ${pct(mayor)}`, detalle: 'al mes, según el monto' }
+
+  const gracia = pre.dias_gracia_activo ? Number(pre.dias_gracia) || 0 : 0
+  const hayMora = Number(pre.tasa_mora) > 0
+  // Se muestran aunque no haya mora: si no, parece que no quedaron configurados
+  const diasGracia = gracia > 0
+    ? { valor: plural(gracia, 'día', 'días'), detalle: hayMora ? 'antes de cobrar mora' : 'sin efecto mientras no haya mora' }
+    : { valor: 'Sin gracia', detalle: hayMora ? 'la mora corre desde el día siguiente' : 'no se dan días extra' }
+  const mora = hayMora
+    ? { valor: pct(pre.tasa_mora), detalle: 'al mes, por los días de atraso' }
+    : { valor: 'Sin mora', detalle: 'atrasarse no suma interés' }
+
+  const tasa = tasaSegunMonto({ rangos_activo: pre.rangos_activo, rangos, porcentaje: pre.porcentaje }, MONTO_EJEMPLO)
+  return {
+    datos: [
+      { nombre: 'Interés', ...interes },
+      { nombre: 'Plazo', valor: plural(Number(pre.plazo_maximo) || 0, 'mes', 'meses'), detalle: 'como máximo' },
+      { nombre: 'Días de gracia', ...diasGracia },
+      { nombre: 'Si se atrasa', ...mora }
+    ],
+    ejemplo: !incompleto && Number(tasa) > 0
+      ? { monto: MONTO_EJEMPLO, interes: Math.round(MONTO_EJEMPLO * Number(tasa) / 100), tasa: pct(tasa) }
+      : null
+  }
+})
+
+const DIAS_EJEMPLO = 10
+const resumenSanciones = computed(() => {
+  const san = configSanciones.value
+  const pesos = valor => `$${formatMoney(Number(valor) || 0)}`
+
+  const valores = (san.niveles || []).map(n => Number(n.valor) || 0)
+  const menor = Math.min(...valores)
+  const mayor = Math.max(...valores)
+  const multa = {
+    diaria: { valor: pesos(san.valorPorDia), detalle: 'por cada día en mora' },
+    escalonada: valores.length > 0 && menor !== mayor
+      ? { valor: `${pesos(menor)} a ${pesos(mayor)}`, detalle: 'según las cuotas vencidas' }
+      : { valor: pesos(valores[0]), detalle: 'por cada cuota en mora' }
+  }[san.tipo] || { valor: pesos(san.valorFijo), detalle: 'por cada cuota en mora' }
+
+  const rec = san.interesesAdicionales
+  const recargo = rec?.activo
+    ? { valor: `+ ${pesos(rec.valor)}`, detalle: Number(rec.dias) === 1 ? 'por cada día en mora' : `cada ${Number(rec.dias) || 2} días en mora` }
+    : { valor: 'Sin recargo', detalle: 'solo se cobra la multa' }
+
+  const dev = san.devolucion
+  const cuotas = Number(dev?.cuotasLimite) || 0
+  const retiro = dev?.activo
+    ? { valor: `Con ${cuotas} ${cuotas === 1 ? 'cuota' : 'cuotas'}`, detalle: `en mora, y multa del ${Number(dev.porcentajeMulta) || 0} %` }
+    : { valor: 'Sin retiro', detalle: 'nadie sale por atrasarse' }
+
+  // La misma función que cobra la sanción, sobre una cuota inventada: el ejemplo no puede
+  // decir algo distinto de lo que después se cobre.
+  const ejemplo = calcularSancion(
+    { id: 'ejemplo', socio_natillera_id: 'ejemplo', valor_cuota: 1, valor_pagado: 0, fecha_vencimiento: '2026-01-01' },
+    { config: { ...san, activa: true }, fecha: `2026-01-${1 + DIAS_EJEMPLO}` }
+  )
+  return { datos: [{ nombre: 'Multa', ...multa }, { nombre: 'Recargo', ...recargo }, { nombre: 'Retiro', ...retiro }], ejemplo }
+})
+
+const resumenCierre = computed(() => {
+  const cie = configCierre.value
+  const conceptos = [
+    ...(cie.modoActividades === 'individual'
+      ? tiposActividades.map(t => ({ nombre: t.label, modo: cie.actividades[t.valor] }))
+      : [{ nombre: 'Actividades', modo: cie.actividades.general }]),
+    { nombre: 'Intereses de préstamos', modo: cie.prestamos },
+    { nombre: 'Sanciones', modo: cie.sanciones },
+    { nombre: 'Utilidades adicionales', modo: cie.utilidades_adicionales }
+  ]
+  const proporcionales = conceptos.filter(x => x.modo === 'proporcional').map(x => x.nombre)
+  const iguales = conceptos.filter(x => x.modo !== 'proporcional').map(x => x.nombre)
+
+  const pct = Number(cie.administracion?.porcentaje) || 0
+  const porcentaje = `${pct.toLocaleString('es-CO')} %`
+  const soloUtilidades = cie.administracion?.base === 'utilidades'
+
+  const descuento = pct > 0
+    ? `, menos el ${porcentaje} ${soloUtilidades ? 'de esas utilidades' : 'del total'} para administración`
+    : ''
+  // Sin nada proporcional, el ahorro adicional no cambia ningún reparto: no se menciona
+  const adicional = proporcionales.length === 0
+    ? ''
+    : cie.ahorro_adicional === 'devuelve'
+      ? ' El ahorro adicional se le devuelve, pero no le da más utilidades.'
+      : ' El ahorro adicional también cuenta para su parte.'
+
+  return {
+    datos: [
+      pct > 0
+        ? { nombre: 'Administración', valor: porcentaje, detalle: soloUtilidades ? 'de las utilidades' : 'de todo lo recogido' }
+        : { nombre: 'Administración', valor: 'Nada', detalle: 'no se descuenta' },
+      { nombre: 'Por igual para todos', lista: iguales },
+      { nombre: 'Según lo ahorrado', lista: proporcionales }
+    ].filter(d => !d.lista || d.lista.length > 0),
+    nota: `Cada socio recibe lo que ahorró más su parte de las utilidades${descuento}.${adicional}`
+  }
+})
+
+// Lo que `portal_datos_socio` entrega con estos ajustes
+const resumenPortal = computed(() => {
+  const por = configPortal.value
+  const nivel = Number(por.nivel_transparencia) || 0
+  const verGanancias = por.mostrar_ganancias !== false
+  const opcionales = [
+    { nombre: 'Sus ganancias estimadas', visible: verGanancias },
+    { nombre: 'Detalle de sus sanciones', visible: por.mostrar_sanciones !== false },
+    { nombre: 'Totales del grupo', visible: nivel >= 1 },
+    { nombre: 'Quién está al día', visible: nivel >= 2 }
+  ]
+  return {
+    datos: [
+      { nombre: 'Siempre ve', lista: ['Sus cuotas y pagos', 'Sus préstamos', 'Sus actividades'] },
+      { nombre: 'También ve', lista: opcionales.filter(o => o.visible).map(o => o.nombre) },
+      { nombre: 'No ve', lista: opcionales.filter(o => !o.visible).map(o => o.nombre) }
+    ].filter(d => d.lista.length > 0),
+    // El portal quita las utilidades de los totales si las ganancias están ocultas
+    nota: nivel >= 1 && !verGanancias ? 'Como ocultas las ganancias, los totales del grupo salen sin las utilidades.' : ''
+  }
+})
+
+const MODOS_INTERES_PRESTAMO = [
+  { value: 'igual', label: 'Igual para todos' },
+  { value: 'monto', label: 'Según el monto' }
+]
+const modoInteresPrestamo = computed({
+  get: () => (configPrestamos.value.rangos_activo ? 'monto' : 'igual'),
+  set: (modo) => alternarRangosInteres(modo === 'monto')
+})
+
+function alternarRangosInteres(activo) {
+  const pre = configPrestamos.value
+  if (activo && !pre.rangos.length) pre.rangos = rangosInteresIniciales(pre.porcentaje)
+  pre.rangos_activo = activo
+}
+
 // Configuración de cuotas automáticas
 const configCuotasAuto = ref({
   activo: true
@@ -2501,9 +1735,18 @@ const configSanciones = ref({
 })
 
 const BASES_SANCION_RETIRO = [
-  { value: false, label: 'Solo lo ahorrado', ayuda: 'Las utilidades se entregan completas.' },
-  { value: true, label: 'Ahorro + utilidades', ayuda: 'El porcentaje se aplica al total que se le entrega.' }
+  { value: 'ahorro', label: 'Solo lo ahorrado' },
+  { value: 'todo', label: 'También utilidades' }
 ]
+// SwitchSegmentado solo acepta texto o número; se guarda como booleano
+const baseMultaRetiro = computed({
+  get: () => (configSanciones.value.devolucion.sancionSobreUtilidades ? 'todo' : 'ahorro'),
+  set: (valor) => { configSanciones.value.devolucion.sancionSobreUtilidades = valor === 'todo' }
+})
+
+function leerDinero(evento) {
+  return parseInt(removeNumberFormat(evento.target.value)) || 0
+}
 
 // Formatear dinero
 function formatMoney(value) {
@@ -2539,27 +1782,12 @@ function eliminarNivel(index) {
   }
 }
 
-// Métodos para actualizar checkboxes preservando el tipo
-function toggleInteresesAdicionales() {
-  const tipoActual = configSanciones.value.tipo
-  configSanciones.value.interesesAdicionales.activo = !configSanciones.value.interesesAdicionales.activo
-  // Preservar el tipo explícitamente
-  configSanciones.value.tipo = tipoActual
-}
-
-function toggleDevolucion() {
-  const tipoActual = configSanciones.value.tipo
-  configSanciones.value.devolucion.activo = !configSanciones.value.devolucion.activo
-  // Preservar el tipo explícitamente
-  configSanciones.value.tipo = tipoActual
-}
-
-function toggleSinUtilidades() {
-  const tipoActual = configSanciones.value.tipo
-  configSanciones.value.devolucion.sinUtilidades = !configSanciones.value.devolucion.sinUtilidades
-  // Preservar el tipo explícitamente
-  configSanciones.value.tipo = tipoActual
-}
+// Se guarda invertido (`sinUtilidades`) porque así lo leen el portal del socio y las
+// natilleras existentes; en pantalla se pregunta en positivo.
+const retiroConUtilidades = computed({
+  get: () => !configSanciones.value.devolucion.sinUtilidades,
+  set: (valor) => { configSanciones.value.devolucion.sinUtilidades = !valor }
+})
 
 async function guardarConfigBasica() {
   guardandoBasica.value = true
@@ -2585,6 +1813,21 @@ async function guardarConfigBasica() {
     setTimeout(() => { mensaje.value = null }, 5000)
     return
   }
+
+  const errorRangos = configPrestamos.value.activo && configPrestamos.value.rangos_activo
+    ? errorRangosInteres(configPrestamos.value.rangos)
+    : null
+  if (errorRangos) {
+    mensaje.value = { tipo: 'error', texto: `Préstamos · ${errorRangos}` }
+    // El error puede estar en otra sección: se lleva al admin a donde se corrige
+    irASeccion('prestamos')
+    guardandoBasica.value = false
+    setTimeout(() => { mensaje.value = null }, 5000)
+    return
+  }
+
+  // Vacía si se apagaron a medio editar: así no se guarda una tabla inválida
+  const rangosInteres = normalizarRangosInteres(configPrestamos.value.rangos)
 
   const reglasMultasActuales = natillera.value?.reglas_multas || {}
   const payload = {
@@ -2618,6 +1861,8 @@ async function guardarConfigBasica() {
     reglas_interes: {
       activo: configPrestamos.value.activo !== false,
       porcentaje: Number(configPrestamos.value.porcentaje) >= 0 ? Number(configPrestamos.value.porcentaje) : 0,
+      rangos_activo: configPrestamos.value.rangos_activo === true && rangosInteres.length > 0,
+      rangos: rangosInteres,
       plazo_maximo: Number(configPrestamos.value.plazo_maximo) >= 1 ? Math.floor(Number(configPrestamos.value.plazo_maximo)) : 1,
       tasa_mora: Number(configPrestamos.value.tasa_mora) >= 0 ? Number(configPrestamos.value.tasa_mora) : 0,
       dias_gracia_activo: configPrestamos.value.dias_gracia_activo === true,
@@ -2645,11 +1890,10 @@ async function guardarConfigBasica() {
   if (result.success) {
     mensaje.value = {
       tipo: 'exito',
-      texto: 'Configuración general guardada correctamente'
+      texto: 'Configuración guardada'
     }
     await natillerasStore.fetchNatillera(id.value)
     actualizarValoresDesdeNatillera()
-    seccionActiva.value = null
   } else {
     mensaje.value = {
       tipo: 'error',
@@ -2938,6 +2182,20 @@ function restaurarDefectoMensajes() {
   }
 }
 
+/*
+ * Cambios sin guardar: se compara todo lo editable con la copia tomada al cargar. La copia
+ * es texto y no referencias porque `sanciones` comparte objetos con la natillera del store.
+ */
+const REFS_CONFIG = () => [configBasica, configPeriodo, configDiasGracia, configPrestamos, configCuotasAuto, configCierre, configPortal, configSanciones]
+const copiaGuardada = ref('')
+const estadoActual = computed(() => JSON.stringify(REFS_CONFIG().map(r => r.value)))
+const hayCambios = computed(() => copiaGuardada.value !== '' && copiaGuardada.value !== estadoActual.value)
+
+function descartarCambios() {
+  const guardado = JSON.parse(copiaGuardada.value)
+  REFS_CONFIG().forEach((r, i) => { r.value = guardado[i] })
+}
+
 // Función para actualizar los valores locales desde la natillera
 function actualizarValoresDesdeNatillera() {
   if (natillera.value) {
@@ -3047,6 +2305,7 @@ function actualizarValoresDesdeNatillera() {
         }
       }
     }
+    copiaGuardada.value = estadoActual.value
   }
 }
 
@@ -3210,7 +2469,6 @@ async function cargarAdminActual() {
 }
 
 onMounted(async () => {
-  nextTick(() => programarSombraTabs())
   // Obtener usuario autenticado
   const { data: { user } } = await supabase.auth.getUser()
   usuarioAutenticado.value = user
@@ -3240,284 +2498,209 @@ watch(() => natillera.value?.admin_id, async () => {
   await cargarAdminActual()
 })
 
-onUnmounted(() => {
-  if (rafSombraTabs != null) cancelAnimationFrame(rafSombraTabs)
-})
-
 </script>
 
 <style scoped>
-/* ---------- Desplegable propio ----------
-   Un `<select>` nativo no admite icono ni segunda línea, y el manual desaconseja
-   maquillarlo con `appearance: none`. Este va por encima del contenido, así que la
-   tarjeta que lo contiene no puede recortar (ver `.cfg-card` sin overflow hidden). */
-.cfg-select {
-  position: relative;
+
+/* ---------- Hoja: menú de secciones + detalle ----------
+   En móvil la hoja es verde y cada vista sube como una lámina redondeada. Desde lg menú y
+   detalle van lado a lado. Sin `overflow: hidden`: recortaría los desplegables y anularía
+   el `sticky` del menú; cada lado redondea sus esquinas. */
+.cfg-hoja {
+  border-radius: 1.375rem;
+  background: var(--brand-primary);
+  box-shadow: var(--shadow-sm);
 }
-.cfg-select__trigger,
-.cfg-select__opcion {
+.cfg-cabecera {
+  display: flex;
+  align-items: flex-start;
+  padding: 0.75rem 1rem 1.125rem 0.375rem;
+  color: #fff;
+}
+.cfg-cabecera__volver,
+.cfg-detalle__volver {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: #fff;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.cfg-cabecera__volver { margin-top: -0.375rem; }
+.cfg-cabecera__volver:focus-visible,
+.cfg-detalle__volver:focus-visible { outline: 2px solid #fff; outline-offset: -4px; border-radius: 0.75rem; }
+.cfg-cabecera__titulo,
+.cfg-detalle__titulo {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+.cfg-cabecera__sub,
+.cfg-detalle__sub {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #d5eadb;
+}
+.cfg-menu__lista {
+  padding-block: 0.375rem;
+  border-radius: 1.375rem;
+  background: var(--superficie-tarjeta);
+}
+.cfg-item {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  min-height: 3.5rem;
-  padding: 0.625rem 0.875rem;
+  min-height: 4.625rem;
+  padding: 0.625rem 1rem;
   text-align: left;
-  background: #fff;
-  cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.cfg-select__trigger {
-  border: 1px solid var(--surface-divider-strong);
-  border-radius: var(--radius-md);
-  transition: border-color var(--transition-base), box-shadow var(--transition-base);
-}
-.cfg-select__trigger.is-open,
-.cfg-select__trigger:focus-visible {
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(27, 94, 55, 0.12);
-  outline: none;
-}
-.cfg-select__trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-.cfg-select__icono {
-  width: 2.25rem;
-  height: 2.25rem;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  background: var(--brand-primary-soft);
-  color: var(--brand-primary);
+.cfg-item + .cfg-item { border-top: 1px solid var(--borde); }
+.cfg-item.cfg-item--aparte { border-top: 0.5rem solid var(--superficie-hundida); }
+.cfg-item:active { background: var(--superficie-suave); }
+.cfg-item:focus-visible { outline: 2px solid var(--marca-tinta); outline-offset: -2px; }
+.cfg-item__icono {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: var(--marca-suave);
+  color: var(--marca-tinta);
 }
-.cfg-select__texto {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
+.cfg-item__titulo,
+.cfg-item__valor {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cfg-select__titulo {
+.cfg-item__titulo {
   font-family: var(--font-display);
-  font-weight: 700;
   font-size: 0.9375rem;
-  color: #0f172a;
-  line-height: 1.2;
-}
-.cfg-select__ayuda {
-  font-size: 0.75rem;
-  color: #64748b;
   line-height: 1.3;
-  margin-top: 0.0625rem;
+  font-weight: 800;
+  color: var(--texto-fuerte);
 }
-.cfg-select__chevron {
-  width: 1.25rem;
-  height: 1.25rem;
-  flex-shrink: 0;
-  color: #94a3b8;
-  transition: transform var(--transition-base);
-}
-.cfg-select__trigger.is-open .cfg-select__chevron {
-  transform: rotate(180deg);
-}
-
-.cfg-select__menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 0.375rem);
-  left: 0;
-  right: 0;
-  margin: 0;
-  padding: 0.25rem;
-  list-style: none;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--surface-divider);
-  background: #fff;
-  box-shadow: var(--shadow-lg);
-  max-height: 60dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-.cfg-select__opcion {
-  border-radius: var(--radius-sm, 0.5rem);
-}
-.cfg-select__opcion:focus-visible {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: -2px;
-}
-.cfg-select__opcion.is-selected {
-  background: var(--brand-primary-soft);
-}
-.cfg-select__opcion:not(.is-selected):hover {
-  background: rgba(15, 23, 42, 0.04);
-}
-
-.cfg-select-enter-active,
-.cfg-select-leave-active {
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
-.cfg-select-enter-from,
-.cfg-select-leave-to {
-  opacity: 0;
-  transform: translate3d(0, -0.375rem, 0);
-}
-@media (prefers-reduced-motion: reduce) {
-  .cfg-select__chevron,
-  .cfg-select-enter-active,
-  .cfg-select-leave-active { transition: none; }
-}
-
-/* Variante compacta: tres opciones en una fila incluso a 320 px. El icono sustituye al
-   espacio que ya no hay para texto largo, y la palomita se superpone a él. */
-.cfg-opcion--compacta {
-  align-items: center;
-  text-align: center;
-  padding: 0.625rem 0.375rem;
-  min-height: 5.5rem;
-  gap: 0;
-}
-.cfg-opcion--compacta .cfg-opcion__marca {
-  align-self: center;
-  margin-bottom: 0.375rem;
-}
-.cfg-opcion__icono {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: #94a3b8;
-  margin-bottom: 0.25rem;
-}
-.cfg-opcion.is-selected .cfg-opcion__icono { color: var(--brand-primary); }
-.cfg-opcion--compacta .cfg-opcion__titulo {
-  font-size: 0.8125rem;
-  line-height: 1.15;
-}
-.cfg-opcion--compacta .cfg-opcion__ayuda {
-  font-size: 0.6875rem;
-  line-height: 1.25;
+.cfg-item__valor {
   margin-top: 0.125rem;
-  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--texto-secundario);
 }
-@media (min-width: 640px) {
-  .cfg-opcion--compacta { padding: 0.75rem 0.875rem; min-height: 6rem; }
-  .cfg-opcion--compacta .cfg-opcion__titulo { font-size: 0.9375rem; }
-  .cfg-opcion--compacta .cfg-opcion__ayuda { font-size: 0.75rem; }
-  .cfg-opcion__icono { width: 1.5rem; height: 1.5rem; }
+.cfg-item__flecha {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--texto-suave);
 }
-
-/* ---------- Pestañas de Configuración General ----------
-   Una sola caja: la fila de pestañas y su contenido comparten contenedor, sin panel
-   intermedio con borde. El contenido entra con un fundido corto para que se lea como
-   parte de la pestaña que se acaba de tocar. */
-.cfg-tabs__barra {
-  position: relative;
+.cfg-detalle { min-width: 0; }
+.cfg-detalle__cabecera {
+  padding: 0.5rem 1rem 1.125rem;
+  color: #fff;
 }
-.cfg-tabs__lista {
-  width: 100%;
-  scroll-behavior: smooth;
-  scroll-snap-type: x proximity;
+.cfg-detalle__volver {
+  margin-left: -0.625rem;
+  padding-right: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
-.cfg-tabs__lista > * {
-  scroll-snap-align: center;
+.cfg-detalle__cuerpo {
+  padding: 1.25rem 1rem;
+  border-radius: 1.375rem;
+  background: var(--superficie-tarjeta);
 }
-.cfg-tabs__flecha {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
+/* Sobre la cabecera verde el interruptor se invierte: pista clara y botón verde */
+.cfg-switch--maestro {
+  flex-shrink: 0;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 9999px;
-  border: 1px solid rgba(27, 94, 55, 0.25);
-  background: #fff;
-  color: var(--brand-primary);
-  box-shadow: -6px 0 12px -4px rgba(15, 23, 42, 0.18);
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
 }
-/* El toque vale 44 px aunque el círculo se vea de 32: así no tapa media pestaña. */
-.cfg-tabs__flecha::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 2.75rem;
-  height: 2.75rem;
-  transform: translate(-50%, -50%);
+@media (max-width: 1023px) {
+  .cfg-switch--maestro .cfg-switch__pista { background: rgb(255 255 255 / 0.35); }
+  .cfg-switch--maestro .cfg-switch__input:checked + .cfg-switch__pista { background: #fff; }
+  .cfg-switch--maestro .cfg-switch__input:checked + .cfg-switch__pista::after { background: var(--brand-primary); }
+  .cfg-switch--maestro .cfg-switch__input:focus-visible + .cfg-switch__pista { outline-color: #fff; }
 }
-.cfg-tabs__flecha:active { background: var(--brand-primary-soft); }
-.cfg-tabs__flecha--izq {
-  right: auto;
-  left: 0;
-  box-shadow: 6px 0 12px -4px rgba(15, 23, 42, 0.18);
+@media (min-width: 1024px) {
+  /* Aquí y no con `lg:hidden`: el CSS del componente va sin capa y le gana a Tailwind */
+  .cfg-cabecera,
+  .cfg-detalle__volver { display: none; }
+  .cfg-hoja {
+    display: grid;
+    grid-template-columns: 19.75rem minmax(0, 1fr);
+    border: 1px solid var(--borde);
+    background: var(--superficie-tarjeta);
+  }
+  .cfg-menu {
+    padding: 1.5rem 0 1rem 0.75rem;
+    border-radius: 1.3rem 0 0 1.3rem;
+    background: var(--superficie-hundida);
+  }
+  .cfg-menu__fijo {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 1.5rem;
+  }
+  .cfg-menu__lista {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .cfg-item {
+    width: calc(100% - 0.75rem);
+    min-height: 4.375rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.875rem;
+    transition: background-color 0.15s ease;
+  }
+  .cfg-item + .cfg-item { border-top: 0; }
+  .cfg-item:hover { background: var(--borde); }
+  .cfg-item.cfg-item--aparte {
+    position: relative;
+    margin-top: 1.0625rem;
+    border-top: 0;
+  }
+  /* Línea aparte y no `border-top`: el borde seguiría las esquinas redondeadas */
+  .cfg-item--aparte::before {
+    content: '';
+    position: absolute;
+    top: -0.625rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    height: 1px;
+    background: var(--borde-fuerte);
+  }
+  .cfg-item__icono { background: var(--superficie-tarjeta); }
+  /* La abierta llega hasta el detalle y comparte su fondo: se lee como una pestaña */
+  .cfg-item.is-activo {
+    width: 100%;
+    border-radius: 0.875rem 0 0 0.875rem;
+    background: var(--superficie-tarjeta);
+  }
+  .cfg-item.is-activo .cfg-item__icono { background: var(--marca); color: #fff; }
+  .cfg-item.is-activo .cfg-item__titulo,
+  .cfg-item.is-activo .cfg-item__flecha { color: var(--marca-tinta); }
+  .cfg-detalle__cabecera { padding: 1.625rem 2rem 0; color: var(--texto-fuerte); }
+  .cfg-detalle__sub { color: var(--texto-secundario); }
+  .cfg-detalle__cuerpo { padding: 1.375rem 2rem 1.5rem; }
 }
-
-/* La flecha «empuja» hacia su lado de vez en cuando: dice que hay más fila sin
-   necesidad de leer la pista. Se anima el icono y no el botón, porque el botón ya usa
-   `transform` para centrarse en vertical y la animación se lo pisaría. */
-.cfg-tabs__flecha-icono {
-  -webkit-animation: cfg-flecha-der 2.4s ease-in-out infinite;
-  animation: cfg-flecha-der 2.4s ease-in-out infinite;
-  -webkit-transform: translate3d(0, 0, 0);
-  transform: translate3d(0, 0, 0);
-}
-/* Dos keyframes y no uno con `var()`: Safari antiguo no recalcula variables dentro de
-   `@keyframes`. */
-.cfg-tabs__flecha--izq .cfg-tabs__flecha-icono {
-  -webkit-animation-name: cfg-flecha-izq;
-  animation-name: cfg-flecha-izq;
-}
-@-webkit-keyframes cfg-flecha-der {
-  0%, 55%, 100% { -webkit-transform: translate3d(0, 0, 0); }
-  65% { -webkit-transform: translate3d(3px, 0, 0); }
-  75% { -webkit-transform: translate3d(-1px, 0, 0); }
-  85% { -webkit-transform: translate3d(2px, 0, 0); }
-}
-@keyframes cfg-flecha-der {
-  0%, 55%, 100% { transform: translate3d(0, 0, 0); }
-  65% { transform: translate3d(3px, 0, 0); }
-  75% { transform: translate3d(-1px, 0, 0); }
-  85% { transform: translate3d(2px, 0, 0); }
-}
-@-webkit-keyframes cfg-flecha-izq {
-  0%, 55%, 100% { -webkit-transform: translate3d(0, 0, 0); }
-  65% { -webkit-transform: translate3d(-3px, 0, 0); }
-  75% { -webkit-transform: translate3d(1px, 0, 0); }
-  85% { -webkit-transform: translate3d(-2px, 0, 0); }
-}
-@keyframes cfg-flecha-izq {
-  0%, 55%, 100% { transform: translate3d(0, 0, 0); }
-  65% { transform: translate3d(-3px, 0, 0); }
-  75% { transform: translate3d(1px, 0, 0); }
-  85% { transform: translate3d(-2px, 0, 0); }
-}
-/* Entrada y salida solo con opacidad, por el mismo motivo del `transform`. */
-.cfg-flecha-enter-active,
-.cfg-flecha-leave-active { transition: opacity 200ms ease; }
-.cfg-flecha-enter-from,
-.cfg-flecha-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .cfg-tabs__flecha-icono { -webkit-animation: none; animation: none; }
-  .cfg-flecha-enter-active,
-  .cfg-flecha-leave-active { transition: none; }
-}
-.cfg-tabs__pista {
-  margin-top: 0.5rem;
-  text-align: center;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: #94a3b8;
-}
-.cfg-tabs__panel {
-  padding-top: 1.25rem;
+  .cfg-item { transition: none; }
 }
 .cfg-tab {
   animation: cfg-tab-entra 0.18s ease-out;
@@ -3531,64 +2714,7 @@ onUnmounted(() => {
   to { opacity: 1; -webkit-transform: translate3d(0, 0, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cfg-tabs__lista { scroll-behavior: auto; }
   .cfg-tab { animation: none; }
-}
-
-/* Estimación en pesos de la administración: resultado, no control. */
-.cfg-estimado {
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(27, 94, 55, 0.18);
-  background: linear-gradient(135deg, #f3faf5 0%, #fff 60%);
-  padding: 0.625rem 0.875rem;
-}
-
-/* Chip de valor rápido (porcentaje de administración). */
-.cfg-chip {
-  min-height: 2.75rem;
-  padding: 0 0.5rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--surface-divider-strong);
-  background: #fff;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.9375rem;
-  color: #475569;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: border-color var(--transition-base), background-color var(--transition-base), color var(--transition-base);
-}
-.cfg-chip:hover:not(.is-selected) { border-color: rgba(27, 94, 55, 0.4); }
-.cfg-chip.is-selected {
-  border-color: var(--brand-primary);
-  background: var(--brand-primary);
-  color: #fff;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cfg-chip { transition: none; }
-}
-
-/* ---------- Sección de configuración ----------
-   Igual que `.cfg-card` pero sin un div de cuerpo aparte: la cabecera se sangra con
-   márgenes negativos para llegar a los bordes. Así se pudo aplicar a los bloques que ya
-   existían sin reestructurar su árbol de etiquetas. */
-.cfg-seccion {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--surface-divider);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
-  padding: 1rem;
-  overflow: hidden;
-}
-@media (min-width: 640px) {
-  .cfg-seccion { padding: 1.25rem; }
-}
-.cfg-seccion__header {
-  margin: -1rem -1rem 1rem;
-}
-@media (min-width: 640px) {
-  .cfg-seccion__header { margin: -1.25rem -1.25rem 1.25rem; }
 }
 
 /* ---------- Interruptor ----------
@@ -3640,47 +2766,6 @@ onUnmounted(() => {
   outline-offset: 2px;
 }
 .cfg-switch__input:disabled + .cfg-switch__pista { opacity: 0.5; }
-.cfg-switch__titulo {
-  display: block;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.9375rem;
-  color: #0f172a;
-  line-height: 1.2;
-}
-.cfg-switch__ayuda {
-  display: block;
-  font-size: 0.8125rem;
-  color: #64748b;
-  line-height: 1.35;
-  margin-top: 0.125rem;
-}
-
-/* Interruptor maestro de una pestaña: va en su propia tarjeta, no suelto sobre el fondo. */
-.cfg-switch--destacado {
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--surface-divider);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
-  min-height: var(--tap-min);
-}
-
-/* Interruptor dentro de una cabecera de color: pista clara sobre fondo oscuro. */
-.cfg-switch--cabecera {
-  flex-shrink: 0;
-  align-self: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  justify-content: center;
-}
-.cfg-switch--cabecera .cfg-switch__pista { background: rgba(255, 255, 255, 0.35); }
-.cfg-switch--cabecera .cfg-switch__input:checked + .cfg-switch__pista { background: #fff; }
-.cfg-switch--cabecera .cfg-switch__input:checked + .cfg-switch__pista::after { background: var(--brand-primary); }
-.cfg-card__header--peligro .cfg-switch__input:checked + .cfg-switch__pista::after { background: #b91c1c; }
-.cfg-switch--cabecera .cfg-switch__input:focus-visible + .cfg-switch__pista {
-  outline-color: #fff;
-}
 
 /* ---------- Campo de dinero ----------
    El signo `$` iba con `absolute` + `top-1/2 -translate-y-1/2`, que en Safari se descoloca
@@ -3701,7 +2786,7 @@ onUnmounted(() => {
   font-weight: 600;
   pointer-events: none;
 }
-.cfg-money .ds-input { width: 100%; }
+.cfg-money .ds-input { width: 100%; padding-left: 2rem; }
 
 /* Botón de icono suelto (eliminar nivel): 44x44 reales. */
 .cfg-icono-btn {
@@ -3728,163 +2813,175 @@ onUnmounted(() => {
   .cfg-icono-btn { transition: none; }
 }
 
-/* Selector de periodicidad: tarjeta grande, fácil de acertar con el dedo. */
-.cfg-opcion {
-  position: relative;
+/* ---------- Ajuste: una fila ----------
+   Qué es a la izquierda y su control a la derecha. En móvil el control baja a lo ancho,
+   salvo los cortos (interruptores y números), que caben al lado. */
+.cfg-ajuste {
+  display: grid;
+  gap: 0.625rem 1.5rem;
+  align-items: center;
+  padding-block: 1.125rem;
+  border-top: 1px solid var(--borde);
+}
+.cfg-tab > .cfg-ajuste:first-child { padding-top: 0.25rem; border-top: 0; }
+.cfg-ajuste--corto { grid-template-columns: minmax(0, 1fr) auto; }
+/* Depende de la fila de arriba: sin línea, para que se lean como un solo ajuste */
+.cfg-ajuste--hijo { padding-block: 0 0.875rem; border-top: 0; }
+.cfg-ajuste--hijo .cfg-ajuste__titulo { font-weight: 600; color: var(--texto-medio); }
+.cfg-ajuste--une + .cfg-ajuste { padding-top: 0; border-top: 0; }
+.cfg-ajuste__titulo {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--texto-fuerte);
+}
+.cfg-ajuste__ayuda {
+  display: block;
+  margin-top: 0.1875rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--texto-secundario);
+}
+.cfg-ajuste__corto { width: 8.5rem; }
+.cfg-switch--fila {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: flex-end;
+}
+@media (max-width: 639px) {
+  .cfg-periodo__cruce > :first-child { width: 100%; }
+}
+.cfg-periodo__extremo {
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 800;
+  color: var(--texto-fuerte);
+}
+.cfg-periodo__extremo span {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--texto-secundario);
+}
+.cfg-periodo__barra { display: flex; gap: 0.1875rem; margin-top: 0.75rem; }
+.cfg-periodo__anio { display: flex; flex: 1 1 0%; gap: 0.1875rem; }
+.cfg-periodo__anio span {
+  flex: 1 1 0%;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
+  background: var(--marca-tinta);
+}
+.cfg-periodo__anio:nth-child(odd):not(:only-child) span { opacity: 0.4; }
+.cfg-periodo__anio:first-child span:first-child { border-radius: 9999px 0.1875rem 0.1875rem 9999px; }
+.cfg-periodo__anio:last-child span:last-child { border-radius: 0.1875rem 9999px 9999px 0.1875rem; }
+.cfg-periodo__cruce {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--texto-medio);
+}
+.cfg-periodo__leyenda { display: inline-flex; align-items: center; gap: 0.375rem; }
+.cfg-periodo__leyenda::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
+  background: var(--marca-tinta);
+}
+/* «Cruza de año» es el primer hijo: los años impares de la barra son aquí los pares */
+.cfg-periodo__leyenda:nth-child(even)::before { opacity: 0.4; }
+.cfg-subtitulo {
+  padding-top: 1.75rem;
+  padding-bottom: 1rem;
+  border-top: 1px solid var(--borde);
+}
+.cfg-subtitulo + .cfg-ajuste { padding-top: 0; border-top: 0; }
+.cfg-subtitulo h3 {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: var(--texto-fuerte);
+}
+.cfg-subtitulo p {
+  margin-top: 0.1875rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--texto-secundario);
+}
+.cfg-radio {
+  display: flex;
   align-items: flex-start;
-  gap: 0.125rem;
-  min-height: 4.25rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--surface-divider-strong);
-  background: #fff;
-  text-align: left;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: border-color var(--transition-base), background-color var(--transition-base),
-              box-shadow var(--transition-base), transform var(--transition-fast);
 }
-.cfg-opcion:hover:not(:disabled):not(.is-selected) { border-color: rgba(27, 94, 55, 0.4); }
-.cfg-opcion:active:not(:disabled) { transform: scale(0.99); }
-.cfg-opcion:disabled { opacity: 0.55; cursor: not-allowed; }
-.cfg-opcion.is-selected {
-  border-color: var(--brand-primary);
-  background: var(--brand-primary-soft);
-  box-shadow: 0 0 0 1px var(--brand-primary) inset;
-}
-.cfg-opcion__titulo {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.9375rem;
-  color: #0f172a;
-}
-.cfg-opcion__ayuda {
-  font-size: 0.75rem;
-  color: #64748b;
-  line-height: 1.3;
-}
-/* Palomita de la opción activa: en flex dentro de la esquina, sin  en iOS. */
-.cfg-opcion__marca {
-  align-self: flex-end;
-  order: -1;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 9999px;
-  border: 1px solid var(--surface-divider-strong);
-  background: #fff;
-  color: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 0.25rem;
-}
-.cfg-opcion.is-selected .cfg-opcion__marca {
-  background: var(--brand-primary);
-  border-color: var(--brand-primary);
-  color: #fff;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cfg-opcion { transition: none; }
-  .cfg-opcion:active:not(:disabled) { transform: none; }
-}
-
-/*
- * Tarjeta de configuración: cabecera propia (banda con icono, overline, título y ayuda)
- * y cuerpo debajo. Reemplaza las cabeceras de color que cada bloque traía por su cuenta,
- * que hacían ver la pantalla como un mosaico de paletas.
- */
-.cfg-card {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--surface-divider);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
-  /* Sin `overflow: hidden`: recortaría el menú del desplegable. La cabecera redondea
-     sus propias esquinas para seguir encajando con el borde de la tarjeta. */
-}
-.cfg-card > .cfg-card__header:first-child {
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
-}
-.cfg-card__header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  /* Verde de marca sólido, el mismo de las cabeceras de modal: la tarjeta se lee de lejos. */
-  background: var(--brand-primary);
-  color: #fff;
-}
-@media (min-width: 640px) {
-  .cfg-card__header { padding: 1rem 1.25rem; }
-}
-.cfg-card__icono {
-  width: 2.5rem;
-  height: 2.5rem;
+.cfg-radio__input {
   flex-shrink: 0;
-  border-radius: 9999px;
-  background: #fff;
-  color: var(--brand-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-sm);
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--marca);
 }
-.cfg-card__overline {
-  font-family: var(--font-brand-mono);
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
+/* Selector suave: con varios seguidos, el verde lleno llenaba la pantalla de barras */
+.cfg-detalle__cuerpo :deep(.switch-seg__pista) {
+  max-width: none;
+  background: var(--superficie-hundida);
+  box-shadow: none;
 }
-.cfg-card__titulo {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1rem;
-  color: #fff;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+.cfg-detalle__cuerpo :deep(.switch-seg__pulgar) {
+  background: var(--superficie-tarjeta);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.18);
 }
-.cfg-card__sub {
-  font-size: 0.8125rem;
-  color: rgba(255, 255, 255, 0.85);
-  line-height: 1.4;
-  margin-top: 0.125rem;
+.cfg-detalle__cuerpo :deep(.switch-seg__opcion) { padding-inline: 0.25rem; color: var(--texto-secundario); }
+.cfg-detalle__cuerpo :deep(.switch-seg__opcion.is-activa) { color: var(--marca-tinta); }
+/* El campo tiene el mismo fondo que la hoja y el borde del DS no se ve en oscuro */
+:where([data-tema=oscuro]) .cfg-detalle__cuerpo :deep(.ds-input:not(:focus)) { border-color: var(--borde-fuerte); }
+@media (max-width: 359px) {
+  .cfg-periodo__extremo { font-size: 0.875rem; }
+  .cfg-detalle__cuerpo :deep(.switch-seg__opcion) { font-size: 0.75rem; }
 }
-.cfg-card__body {
-  padding: 1rem;
-}
+:where([data-tema=oscuro]) .cfg-detalle__cuerpo :deep(.switch-seg__pulgar) { background: var(--marca-suave); }
 @media (min-width: 640px) {
-  .cfg-card__body { padding: 1.25rem; }
+  .cfg-ajuste:not(.cfg-ajuste--corto, .cfg-ajuste--ancho) { grid-template-columns: minmax(0, 1fr) 20.5rem; }
 }
 
-/* Pie con el botón de guardar, separado del contenido por una línea */
+/* Pie con las acciones: guarda lo cambiado en todas las secciones a la vez */
 .cfg-guardar {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  gap: 0.75rem;
+  padding-top: 1.125rem;
   border-top: 1px solid var(--borde);
 }
 .cfg-guardar__texto {
-  font-size: 0.8125rem;
-  color: var(--texto-suave);
+  font-size: 0.875rem;
+  color: var(--texto-secundario);
 }
+.cfg-guardar__botones { display: flex; gap: 0.75rem; }
 .cfg-guardar__boton {
-  width: 100%;
+  flex: 1 1 auto;
+  padding-inline: 1rem;
+  white-space: nowrap;
   min-height: 2.75rem;
   touch-action: manipulation;
 }
+.cfg-aviso {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
 @media (min-width: 640px) {
-  .cfg-guardar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .cfg-guardar__boton { width: auto; }
+  .cfg-guardar { flex-direction: row; align-items: center; justify-content: space-between; }
+  .cfg-guardar__boton { flex: none; }
 }
 
 /* Input con su unidad dentro, a la derecha («cuotas», «%») */
@@ -3907,272 +3004,9 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-/* Interruptor dentro del cuerpo: en su propia caja para que no flote entre campos */
-.cfg-fila {
-  min-height: 3.5rem;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid var(--borde);
-  border-radius: var(--radius-md);
-  background: var(--superficie-hundida);
-}
-
-/* Opción en una línea: marca a la izquierda y textos al lado (menos alta en móvil) */
-.cfg-opcion--fila {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 0.625rem;
-  row-gap: 0.125rem;
-  align-items: center;
-  min-height: 3.5rem;
-}
-.cfg-opcion--fila .cfg-opcion__marca {
-  grid-row: span 2;
-  align-self: center;
-  margin-bottom: 0;
-}
-
-/* Variante de aviso: mismo formato, rojo donde el bloque habla de mora. */
-.cfg-card__header--peligro {
-  background: #b91c1c;
-}
-.cfg-card__header--peligro .cfg-card__icono {
-  color: #b91c1c;
-}
-
-/* Pie de la tarjeta: resume lo configurado arriba. Mismo verde suave que la cabecera. */
-.cfg-card__pie {
-  border-top: 1px solid var(--surface-divider);
-  background: linear-gradient(180deg, #fff 0%, #f6fbf7 100%);
-  padding: 0.875rem 1rem;
-}
-@media (min-width: 640px) {
-  .cfg-card__pie { padding: 1rem 1.25rem; }
-}
-
-/* ==========================================================================
-   Modo oscuro: solo lo que cambia (skill natillerapp-modo-oscuro §2.5). Lo que
-   va sobre la cabecera verde o roja (icono en círculo blanco, interruptor de
-   cabecera, textos blancos) vale igual en los dos modos.
-   ========================================================================== */
-:where([data-tema=oscuro]) .cfg-select__trigger,
-:where([data-tema=oscuro]) .cfg-select__opcion { background: var(--superficie-tarjeta); }
-:where([data-tema=oscuro]) .cfg-select__titulo { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .cfg-select__ayuda { color: var(--texto-suave); }
-:where([data-tema=oscuro]) .cfg-select__chevron { color: var(--texto-tenue); }
-:where([data-tema=oscuro]) .cfg-select__menu { background: var(--superficie-elevada); }
-:where([data-tema=oscuro]) .cfg-select__opcion:not(.is-selected):hover { background: rgb(255 255 255 / 0.05); }
-:where([data-tema=oscuro]) .cfg-opcion__icono { color: var(--texto-tenue); }
-:where([data-tema=oscuro]) .cfg-opcion.is-selected .cfg-opcion__icono { color: var(--marca-tinta); }
-:where([data-tema=oscuro]) .cfg-select__icono { background: var(--marca-suave); color: var(--marca-tinta); }
-:where([data-tema=oscuro]) .cfg-select__opcion.is-selected { background: var(--marca-suave); }
-
-:where([data-tema=oscuro]) .cfg-tabs__flecha { border-color: var(--marca-tinta-borde); background: var(--superficie-tarjeta); color: var(--marca-tinta); }
-:where([data-tema=oscuro]) .cfg-tabs__flecha:active { background: var(--marca-suave); }
-:where([data-tema=oscuro]) .cfg-tabs__pista { color: var(--texto-tenue); }
-
-:where([data-tema=oscuro]) .cfg-estimado {
-  border-color: var(--marca-tinta-borde);
-  background: linear-gradient(135deg, var(--marca-suave) 0%, var(--superficie-tarjeta) 60%);
-}
-
-:where([data-tema=oscuro]) .cfg-chip { background: var(--superficie-tarjeta); color: var(--texto-secundario); }
-:where([data-tema=oscuro]) .cfg-chip:hover:not(.is-selected) { border-color: var(--marca-tinta-borde); }
-
 :where([data-tema=oscuro]) .cfg-switch__pista { background: var(--borde-fuerte); }
-:where([data-tema=oscuro]) .cfg-switch__titulo { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .cfg-switch__ayuda { color: var(--texto-suave); }
 
 :where([data-tema=oscuro]) .cfg-money__signo { color: var(--texto-suave); }
 :where([data-tema=oscuro]) .cfg-icono-btn { color: var(--texto-tenue); }
 :where([data-tema=oscuro]) .cfg-icono-btn--peligro:hover { color: var(--peligro); background: var(--peligro-suave); }
-
-:where([data-tema=oscuro]) .cfg-opcion { background: var(--superficie-tarjeta); }
-:where([data-tema=oscuro]) .cfg-opcion:hover:not(:disabled):not(.is-selected) { border-color: var(--marca-tinta-borde); }
-:where([data-tema=oscuro]) .cfg-opcion.is-selected { border-color: var(--marca-tinta); background: var(--marca-suave); box-shadow: 0 0 0 1px var(--marca-tinta) inset; }
-:where([data-tema=oscuro]) .cfg-opcion__titulo { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .cfg-opcion__ayuda { color: var(--texto-suave); }
-:where([data-tema=oscuro]) .cfg-opcion__marca { background: var(--superficie-tarjeta); }
-
-:where([data-tema=oscuro]) .cfg-card__pie { background: linear-gradient(180deg, var(--superficie-tarjeta) 0%, var(--superficie-suave) 100%); }
-/* Focos: el verde de marca apenas se ve sobre superficie oscura */
-:where([data-tema=oscuro]) .cfg-select__opcion:focus-visible,
-:where([data-tema=oscuro]) .cfg-switch__input:focus-visible + .cfg-switch__pista { outline-color: var(--marca-tinta); }
-
-/* ==========================================================================
-   Móvil: hoja (opción B del diseño)
-   La barra de pestañas va sobre el verde del botón «Configuración General» y
-   debajo sube una hoja blanca: pestaña, apartados y botón de guardar son una
-   sola superficie. Cada tarjeta pierde su caja y su cabecera de color y queda
-   como un apartado plegable (ver `estaAbierto`): cerrado muestra su valor en
-   `.cfg-card__resumen`. Desde sm vuelven las tarjetas, todas abiertas.
-   ========================================================================== */
-.cfg-card__resumen,
-.cfg-card__plegar { display: none; }
-
-@media (max-width: 639px) {
-  /* --- Cabecera verde con pestañas subrayadas --- */
-  .cfg-tabs {
-    background: var(--brand-primary);
-    padding-top: 0.25rem;
-  }
-  .cfg-tabs__barra { padding: 0 0.75rem; }
-  .cfg-tabs__lista {
-    gap: 1.25rem;
-    padding: 0 0.25rem;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-  .cfg-tabs__lista .ds-segmented__opt {
-    min-height: 44px;
-    padding: 0.5rem 0.125rem;
-    border-radius: 0;
-    border-bottom: 3px solid transparent;
-    background: transparent;
-    box-shadow: none;
-    color: rgba(255, 255, 255, 0.75);
-    font-weight: 700;
-  }
-  .cfg-tabs__lista .ds-segmented__opt.is-selected {
-    background: transparent;
-    box-shadow: none;
-    color: #fff;
-    font-weight: 800;
-    border-bottom-color: #fff;
-  }
-  .cfg-tabs__lista .ds-segmented__opt:not(.is-selected):hover { color: #fff; }
-  .cfg-tabs__flecha {
-    border-color: transparent;
-    background: var(--brand-primary);
-    color: #fff;
-    box-shadow: -10px 0 12px -2px var(--brand-primary);
-  }
-  .cfg-tabs__flecha--izq { box-shadow: 10px 0 12px -2px var(--brand-primary); }
-  .cfg-tabs__flecha:active { background: var(--brand-primary); }
-  .cfg-tabs__pista {
-    margin: 0.25rem 0 0;
-    color: rgba(255, 255, 255, 0.75);
-  }
-
-  /* --- La hoja --- */
-  .cfg-tabs__panel {
-    margin-top: 0.75rem;
-    padding: 0.25rem 1rem 0;
-    border-radius: 1.5rem 1.5rem 0 0;
-    background: var(--superficie-tarjeta);
-  }
-  /* Pegado a la hoja: el space-y del contenedor lo separaría */
-  .cfg-tabs { margin-block-end: 0; }
-  .cfg-guardar {
-    margin-top: 0;
-    padding: 1.25rem 1rem;
-    border-top: 1px solid var(--borde);
-    border-radius: 0 0 1.5rem 1.5rem;
-    background: var(--superficie-tarjeta);
-    text-align: center;
-  }
-
-  /* --- Apartados --- */
-  .cfg-card,
-  .cfg-seccion,
-  .cfg-switch--destacado {
-    margin-block: 0;
-    border: 0;
-    border-top: 1px solid var(--borde);
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .cfg-card,
-  .cfg-seccion { padding: 0 0 1.25rem; }
-  .cfg-card.is-cerrado,
-  .cfg-seccion.is-cerrado { padding-bottom: 0; }
-  .cfg-switch--destacado { padding: 1rem 0; }
-  /* El primero de la pestaña arranca pegado al borde redondeado de la hoja */
-  .cfg-tab > :is(.cfg-card, .cfg-seccion, .cfg-switch--destacado):first-child { border-top: 0; }
-  /* Cerrado: solo la cabecera. Lo demás puede ser un div, un Transition o un SwitchSegmentado */
-  .is-cerrado > :not(.cfg-card__header) { display: none; }
-
-  .cfg-card > .cfg-card__header:first-child { border-radius: 0; }
-  .cfg-card__header,
-  .cfg-card__header--peligro {
-    min-height: 4.5rem;
-    padding: 0.75rem 0;
-    background: transparent;
-    color: var(--texto-fuerte);
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .cfg-seccion__header { margin: 0; }
-  .cfg-card:not(.is-cerrado) > .cfg-card__header,
-  .cfg-seccion:not(.is-cerrado) > .cfg-card__header { margin-bottom: 0.25rem; }
-  .cfg-card__icono {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.75rem;
-    background: var(--marca-suave);
-    color: var(--marca-texto);
-    box-shadow: none;
-  }
-  .cfg-card__header--peligro .cfg-card__icono {
-    background: var(--peligro-suave);
-    color: var(--peligro);
-  }
-  .cfg-card__overline { display: none; }
-  .cfg-card__titulo { color: var(--texto-fuerte); }
-  .cfg-card__sub { color: var(--texto-suave); }
-  /* Cerrado se ve el valor; abierto, la explicación */
-  .is-cerrado .cfg-card__sub { display: none; }
-  .is-cerrado .cfg-card__resumen {
-    display: block;
-    margin-top: 0.125rem;
-    font-size: 0.875rem;
-    font-weight: 700;
-    line-height: 1.35;
-    color: var(--marca-texto);
-  }
-  .is-cerrado .cfg-card__header--peligro .cfg-card__resumen { color: var(--peligro); }
-  .cfg-card__plegar {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    margin-left: auto;
-    margin-right: -0.5rem;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--texto-suave);
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .cfg-card__plegar svg { transition: transform 0.2s ease; }
-  .cfg-card__plegar[aria-expanded="true"] svg { transform: rotate(180deg); }
-  .cfg-card__plegar:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
-  /* Botones de ayuda de la cabecera: eran blancos sobre el verde */
-  .cfg-card__header button:not(.cfg-card__plegar) { color: var(--texto-suave); }
-  .cfg-card__body { padding: 0; }
-  .cfg-card__pie {
-    margin-top: 1rem;
-    padding: 0.875rem 0 0;
-    background: none;
-  }
-  /* Interruptor de cabecera con los colores normales, ya sin fondo de color detrás */
-  .cfg-switch--cabecera { margin-left: auto; }
-  .cfg-switch--cabecera .cfg-switch__pista { background: #cbd5e1; }
-  .cfg-switch--cabecera .cfg-switch__input:checked + .cfg-switch__pista { background: var(--brand-primary); }
-  .cfg-switch--cabecera .cfg-switch__input:checked + .cfg-switch__pista::after { background: #fff; }
-  .cfg-card__header--peligro .cfg-switch__input:checked + .cfg-switch__pista { background: #b91c1c; }
-  .cfg-card__header--peligro .cfg-switch__input:checked + .cfg-switch__pista::after { background: #fff; }
-  .cfg-switch--cabecera .cfg-switch__input:focus-visible + .cfg-switch__pista { outline-color: var(--brand-primary); }
-  .cfg-switch--cabecera + .cfg-card__plegar { margin-left: 0.25rem; }
-
-  :where([data-tema=oscuro]) .cfg-switch--cabecera .cfg-switch__pista { background: var(--borde-fuerte); }
-  :where([data-tema=oscuro]) .cfg-card__pie { background: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cfg-card__plegar svg { transition: none; }
-}
 </style>

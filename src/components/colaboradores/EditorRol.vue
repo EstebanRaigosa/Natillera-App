@@ -3,8 +3,8 @@
     Rol y nivel por opción (Nada / Ver / Gestionar). Se usa al invitar y al editar en la
     página de Administradores.
 
-    Co-administrador y Visor son plantillas: la tabla muestra lo que dan. Si se cambia una
-    opción, pasa a «Colaborador» (a la medida) con esa plantilla como punto de partida.
+    Co-administrador y Visor son fijos y su frase ya dice lo que dan: la tabla de permisos solo
+    sale con «Colaborador» (a la medida), que parte de lo que daba el rol anterior.
   -->
   <fieldset class="editor-rol">
     <legend class="ds-label">Rol</legend>
@@ -28,9 +28,9 @@
       </label>
     </div>
 
-    <div class="editor-rol__tabla" role="group" aria-label="Permisos por opción">
+    <div v-if="rol === 'colaborador'" class="editor-rol__tabla" role="group" aria-label="Permisos por opción">
       <div v-for="m in MODULOS" :key="m.clave" class="editor-rol__fila">
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-[1_1_8rem]">
           <p class="editor-rol__modulo">{{ m.nombre }}</p>
           <p class="editor-rol__detalle">{{ m.detalle }}</p>
         </div>
@@ -88,42 +88,39 @@ function elegirRol(clave) {
 }
 
 function elegirNivel(modulo, nivel) {
-  if (props.rol !== 'colaborador') {
-    emit('update:niveles', { ...plantilla.value, [modulo]: nivel })
-    emit('update:rol', 'colaborador')
-    return
-  }
   emit('update:niveles', { ...props.niveles, [modulo]: nivel })
 }
 </script>
 
 <style scoped>
 .editor-rol { border: 0; margin: 0; padding: 0; min-width: 0; }
-.editor-rol__opciones { display: flex; flex-direction: column; gap: 0.5rem; }
+.editor-rol__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.5rem; }
 .editor-rol__opcion {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
   min-height: 2.75rem;
-  padding: 0.625rem 0.875rem;
-  border: 1.5px solid var(--surface-divider-strong);
+  padding: 0.75rem 0.875rem;
+  border: 1.5px solid var(--borde);
   border-radius: var(--radius-md);
-  background: #fff;
+  background: var(--superficie-tarjeta);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  transition: border-color var(--transition-fast);
 }
-.editor-rol__opcion.is-activa { border-color: var(--brand-primary); background: var(--brand-primary-soft); }
-.editor-rol__opcion:focus-within { box-shadow: 0 0 0 3px rgba(27, 94, 55, 0.18); }
-.editor-rol__nombre { font-size: 0.9375rem; font-weight: 700; color: #0f172a; }
-.editor-rol__desc { font-size: 0.8125rem; color: #64748b; }
+.editor-rol__opcion.is-activa { border-color: var(--marca-tinta); }
+.editor-rol__opcion.is-activa .editor-rol__nombre { color: var(--marca-tinta); }
+.editor-rol__opcion:focus-within { box-shadow: 0 0 0 3px var(--marca-tinta-borde); }
+.editor-rol__nombre { font-size: 0.9375rem; font-weight: 700; color: var(--texto-fuerte); }
+.editor-rol__desc { font-size: 0.8125rem; line-height: 1.4; color: var(--texto-secundario); }
 
+/* Dos columnas en cuanto caben: las nueve opciones en una sola hacían un panel larguísimo */
 .editor-rol__tabla {
-  margin-top: 0.875rem;
-  padding: 0.25rem 0.875rem;
-  border-radius: var(--radius-md);
-  background: #f8fafc;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  column-gap: 2.5rem;
+  margin-top: 1rem;
 }
 .editor-rol__fila {
   display: flex;
@@ -131,54 +128,38 @@ function elegirNivel(modulo, nivel) {
   align-items: center;
   gap: 0.5rem 0.75rem;
   padding: 0.625rem 0;
+  border-top: 1px solid var(--borde-fuerte);
 }
-.editor-rol__fila + .editor-rol__fila { border-top: 1px solid var(--surface-divider); }
-.editor-rol__modulo { font-size: 0.875rem; font-weight: 700; color: #0f172a; }
-.editor-rol__detalle { font-size: 0.75rem; color: #64748b; }
+.editor-rol__modulo { font-size: 0.875rem; font-weight: 700; color: var(--texto-fuerte); }
+.editor-rol__detalle { font-size: 0.8125rem; color: var(--texto-secundario); }
 
-/* Control segmentado del DS, en pequeño: el nivel activo con su color */
 .editor-rol__niveles {
   display: inline-flex;
   flex-shrink: 0;
-  gap: 0.1875rem;
   padding: 0.1875rem;
-  border: 1px solid var(--surface-divider);
   border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.05);
+  background: var(--superficie-tarjeta);
 }
 .editor-rol__nivel {
-  min-height: 2.5rem;
-  min-width: 3.5rem;
-  padding: 0 0.625rem;
+  min-height: 2.75rem;
+  min-width: 3.25rem;
+  padding: 0 0.75rem;
   border-radius: 9999px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
-  color: #64748b;
+  color: var(--texto-secundario);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
-.editor-rol__nivel:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
-.editor-rol__nivel--nada.is-activo { background: #fff; color: #475569; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15); }
-.editor-rol__nivel--ver.is-activo { background: #dbeafe; color: #1e40af; }
-.editor-rol__nivel--gestionar.is-activo { background: var(--brand-primary); color: #fff; }
+.editor-rol__nivel:focus-visible { outline: 2px solid var(--marca-tinta); outline-offset: 1px; }
+/* Más color cuanto más puede hacer: se ve de un vistazo qué gestiona */
+.editor-rol__nivel--nada.is-activo { background: var(--superficie-hundida); color: var(--texto-fuerte); }
+.editor-rol__nivel--ver.is-activo { background: var(--marca-suave); color: var(--marca-tinta); }
+.editor-rol__nivel--gestionar.is-activo { background: var(--marca); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) {
   .editor-rol__opcion,
   .editor-rol__nivel { transition: none; }
 }
-
-/* Modo oscuro: solo lo que cambia (skill natillerapp-modo-oscuro §2.5) */
-:where([data-tema=oscuro]) .editor-rol__opcion { background: var(--superficie-tarjeta); }
-:where([data-tema=oscuro]) .editor-rol__opcion.is-activa { border-color: var(--marca-tinta); background: var(--marca-suave); }
-:where([data-tema=oscuro]) .editor-rol__nombre,
-:where([data-tema=oscuro]) .editor-rol__modulo { color: var(--texto-fuerte); }
-:where([data-tema=oscuro]) .editor-rol__desc,
-:where([data-tema=oscuro]) .editor-rol__detalle,
-:where([data-tema=oscuro]) .editor-rol__nivel { color: var(--texto-suave); }
-:where([data-tema=oscuro]) .editor-rol__tabla { background: var(--superficie-suave); }
-:where([data-tema=oscuro]) .editor-rol__niveles { background: rgb(255 255 255 / 0.06); }
-:where([data-tema=oscuro]) .editor-rol__nivel--nada.is-activo { background: var(--superficie-elevada); color: var(--texto-medio); }
-:where([data-tema=oscuro]) .editor-rol__nivel--ver.is-activo { background: var(--info-suave); color: var(--info); }
-:where([data-tema=oscuro]) .editor-rol__opcion:focus-within { box-shadow: 0 0 0 3px var(--marca-tinta-borde); }
 </style>

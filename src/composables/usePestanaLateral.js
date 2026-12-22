@@ -1,7 +1,7 @@
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 
 /**
- * Pestaña que se desliza hasta la opción activa de la barra lateral.
+ * Posición de la marca de la opción activa en la barra lateral (la placa clara que viaja).
  *
  * Es un solo elemento que viaja entre opciones (no un fondo por opción) para
  * que el cambio se vea como un movimiento continuo, también entre secciones.

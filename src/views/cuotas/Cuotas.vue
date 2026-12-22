@@ -6828,6 +6828,7 @@ import { useColaboradoresStore } from '../../stores/colaboradores'
 import { useAuthStore } from '../../stores/auth'
 import { supabase } from '../../lib/supabase'
 import { normalizeText } from '../../utils/normalizeText.js'
+import { esSocioRetirado, cuotaVisible } from '../../utils/socioRetirado.js'
 import { useAuditoria, registrarAuditoriaEnSegundoPlano } from '../../composables/useAuditoria'
 import { generarCodigoComprobante, pagarActividadesDeCuota, pagarCuotasPrestamoDeCuota } from '../../composables/usePagoConceptosCuota'
 import { toPng } from 'html-to-image'
@@ -8818,7 +8819,8 @@ const sociosParaRegistrarPago = computed(() => {
   const seen = new Map()
   for (const c of cuotasHastaMesVista.value) {
     const sid = c.socio_natillera_id
-    if (!sid || sociosInactivosSinPagoCompletoIds.value.has(sid)) continue
+    // A un retirado no se le registran pagos: sale aunque no tenga cuota en el mes que se ve
+    if (!sid || sociosInactivosSinPagoCompletoIds.value.has(sid) || esSocioRetirado(c.socio_natillera)) continue
     if (!seen.has(sid)) {
       seen.set(sid, {
         socio_natillera_id: sid,
@@ -9092,8 +9094,9 @@ const resumenMesActual = computed(() => {
     cuotas = cuotasStore.cuotas
   }
   
-  // Calcular estados reales y contar por estado
-  const cuotasConEstadoReal = cuotas.map(c => ({
+  // Calcular estados reales y contar por estado. Lo que un retirado dejó sin pagar no cuenta
+  // como mora ni como pendiente.
+  const cuotasConEstadoReal = cuotas.filter(c => cuotaVisible(c)).map(c => ({
     ...c,
     estadoReal: calcularEstadoRealCuota(c, diasGracia.value)
   }))
@@ -10001,7 +10004,7 @@ function socioTieneCuotaPendienteOMoraRegistrarPago(socioNatilleraId) {
   if (!socioNatilleraId) return false
   for (const c of cuotasHastaMesVista.value) {
     if (c.socio_natillera_id !== socioNatilleraId) continue
-    if (sociosInactivosSinPagoCompletoIds.value.has(c.socio_natillera_id)) continue
+    if (sociosInactivosSinPagoCompletoIds.value.has(c.socio_natillera_id) || esSocioRetirado(c.socio_natillera)) continue
     if (cuotaEntraEnFiltroPendientesMoraRegistrarPago(c)) return true
   }
   return false

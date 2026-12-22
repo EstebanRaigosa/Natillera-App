@@ -190,6 +190,10 @@ const esCerrada = computed(() => String(props.item.natillera_estado || 'activa')
 // Mismo semáforo que la página de Notificar: lo más urgente manda.
 const estadoSocio = computed(() => {
   const i = props.item
+  // Retirado: la natillera ya no le cobra nada, así que no se le muestra mora ni pendientes
+  if (String(i.estado_socio || 'activo') !== 'activo') {
+    return { texto: 'Retirado', clase: 'bg-superficie-suave text-texto-suave ring-borde', punto: 'bg-texto-suave' }
+  }
   if (i.cuotas_mora > 0) {
     return {
       texto: i.cuotas_mora === 1 ? '1 cuota en mora' : `${i.cuotas_mora} cuotas en mora`,

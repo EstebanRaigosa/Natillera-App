@@ -734,16 +734,27 @@
             <Transition
               enter-active-class="transition-all duration-300 ease-out"
               enter-from-class="opacity-0 max-h-0 -translate-y-4"
-              enter-to-class="opacity-100 max-h-96 translate-y-0"
+              enter-to-class="opacity-100 max-h-[60rem] translate-y-0"
               leave-active-class="transition-all duration-200 ease-in"
-              leave-from-class="opacity-100 max-h-96 translate-y-0"
+              leave-from-class="opacity-100 max-h-[60rem] translate-y-0"
               leave-to-class="opacity-0 max-h-0 -translate-y-4"
             >
               <div v-if="wizardForm.prestamos_activos" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="relative">
-                  <label class="label text-texto-fuerte font-semibold">Interés mensual (%)</label>
+                <div class="wizard-modo-interes sm:col-span-2">
+                  <p class="label text-texto-fuerte font-semibold">Interés de los préstamos</p>
+                  <SwitchSegmentado v-model="modoInteres" :opciones="MODOS_INTERES" aria-label="Cómo se define el interés de los préstamos" />
+                </div>
+                <RangosInteresPrestamo
+                  v-if="wizardForm.rangos_activo"
+                  v-model="wizardForm.rangos_interes"
+                  class="-mx-3 sm:col-span-2 sm:mx-0"
+                  nota="El interés se cobra sobre todo el monto."
+                />
+                <div v-else class="relative sm:col-span-2">
+                  <label for="wizard-interes-prestamo" class="label text-texto-fuerte font-semibold">Interés mensual (%)</label>
                   <div class="relative">
-                    <input 
+                    <input
+                      id="wizard-interes-prestamo"
                       v-model.number="wizardForm.interes_prestamo"
                       type="number" 
                       class="input-field bg-superficie-tarjeta border-borde focus:border-natillera-500 focus:ring-natillera-500/25 rounded-xl"
@@ -766,7 +777,7 @@
                     />
                   </div>
                 </div>
-                <div class="relative sm:col-span-2">
+                <div class="relative">
                   <label class="label text-texto-fuerte font-semibold">Tasa de mora (% mensual)</label>
                   <div class="relative">
                     <input
@@ -866,6 +877,9 @@ import { useNatillerasStore } from '../../stores/natilleras'
 import { Transition } from 'vue'
 
 import BackButton from '../../components/BackButton.vue'
+import SwitchSegmentado from '../../components/SwitchSegmentado.vue'
+import RangosInteresPrestamo from '../../components/prestamos/RangosInteresPrestamo.vue'
+import { errorRangosInteres, normalizarRangosInteres, rangosInteresIniciales } from '../../utils/natilleraPrestamos'
 import { 
   BanknotesIcon,
   ExclamationTriangleIcon,
@@ -932,6 +946,9 @@ function getStepValidationError(step) {
     if (!wizardForm.mes_inicio || !wizardForm.anio_inicio || !wizardForm.mes_fin || !wizardForm.anio) {
       return 'Completa mes y año de inicio y fin del período.'
     }
+  }
+  if (step === 4 && wizardForm.prestamos_activos && wizardForm.rangos_activo) {
+    return errorRangosInteres(wizardForm.rangos_interes)
   }
   return null
 }
@@ -1054,8 +1071,24 @@ const wizardForm = reactive({
   // Préstamos
   prestamos_activos: true,
   interes_prestamo: 2,
+  rangos_activo: false,
+  rangos_interes: [],
   plazo_maximo: 6,
   tasa_mora: 0
+})
+
+const MODOS_INTERES = [
+  { value: 'igual', label: 'Igual para todos' },
+  { value: 'monto', label: 'Según el monto' }
+]
+const modoInteres = computed({
+  get: () => (wizardForm.rangos_activo ? 'monto' : 'igual'),
+  set: (modo) => {
+    wizardForm.rangos_activo = modo === 'monto'
+    if (wizardForm.rangos_activo && !wizardForm.rangos_interes.length) {
+      wizardForm.rangos_interes = rangosInteresIniciales(wizardForm.interes_prestamo)
+    }
+  }
 })
 
 const nombreCharCount = computed(() => String(wizardForm.nombre ?? '').length)
@@ -1155,7 +1188,11 @@ const cantidadMeses = computed(() => {
 })
 
 async function handleSubmit() {
-  error.value = ''
+  // Los rangos son del último paso: «Siguiente» nunca los revisa
+  if (!validateStep(4)) return
+
+  // Vacía si se apagaron a medio editar: así no se guarda una tabla inválida
+  const rangosInteres = normalizarRangosInteres(wizardForm.rangos_interes)
 
   // Debug: Verificar la fecha antes de enviar
   console.log('📅 Fecha de inicio antes de enviar:', wizardForm.fecha_inicio)
@@ -1227,6 +1264,8 @@ async function handleSubmit() {
     reglas_interes: wizardForm.prestamos_activos ? {
       activo: true,
       porcentaje: wizardForm.interes_prestamo,
+      rangos_activo: wizardForm.rangos_activo && rangosInteres.length > 0,
+      rangos: rangosInteres,
       plazo_maximo: wizardForm.plazo_maximo,
       tasa_mora: wizardForm.tasa_mora || 0,
       // Gracia propia de préstamos: nace con el mismo valor que las cuotas y
@@ -1297,6 +1336,16 @@ async function handleSubmit() {
 .wizard-btn-primary:focus-visible {
   outline: 2px solid var(--color-natillera-400, #4ade80); /* tema-fijo: verde de marca del asistente, igual en los dos modos */
   outline-offset: 2px;
+}
+
+/* Las dos opciones no caben en la tarjeta del asistente a 390 px con el relleno normal */
+@media (max-width: 479px) {
+  .wizard-modo-interes { margin-inline: -0.75rem; }
+  .wizard-modo-interes > p { padding-inline: 0.75rem; }
+  .wizard-modo-interes :deep(.switch-seg__opcion) { padding-inline: 0.25rem; font-size: 0.8125rem; }
+}
+@media (max-width: 359px) {
+  .wizard-modo-interes :deep(.switch-seg__opcion) { font-size: 0.75rem; line-height: 1.1; white-space: normal; }
 }
 
 .wizard-step-content {

@@ -56,6 +56,8 @@ const SoporteAdmin = () => import('../views/admin/SoporteAdmin.vue')
 const TraficoAdmin = () => import('../views/admin/TraficoAdmin.vue')
 const CorreosAdmin = () => import('../views/admin/CorreosAdmin.vue')
 const VerComoSocioAdmin = () => import('../views/admin/VerComoSocioAdmin.vue')
+const ActividadNatillerasAdmin = () => import('../views/admin/ActividadNatilleras.vue')
+const ActividadNatilleraDetalleAdmin = () => import('../views/admin/ActividadNatilleraDetalle.vue')
 const Opinion = () => import('../views/opinion/Opinion.vue')
 const UnirmeNatillera = () => import('../views/invitaciones/UnirmeNatillera.vue')
 const PortalSocio = () => import('../views/portal/PortalSocio.vue')
@@ -373,6 +375,20 @@ const routes = [
         name: 'CorreosAdmin',
         component: CorreosAdmin,
         meta: { title: 'Correos', requiresSuperAdmin: true, temaOscuro: true }
+      },
+      {
+        // Actividad de natilleras: uso, frecuencia y datos de cada una. Igual que Tráfico, el
+        // guard es comodidad: los RPC de la migración 079 exigen es_super_admin().
+        path: 'admin/natilleras',
+        name: 'ActividadNatillerasAdmin',
+        component: ActividadNatillerasAdmin,
+        meta: { title: 'Actividad de natilleras', requiresSuperAdmin: true, temaOscuro: true }
+      },
+      {
+        path: 'admin/natilleras/:natilleraId',
+        name: 'ActividadNatilleraDetalleAdmin',
+        component: ActividadNatilleraDetalleAdmin,
+        meta: { title: 'Actividad de natilleras', requiresSuperAdmin: true, temaOscuro: true }
       },
       {
         // Ver como socio: buscador de socios de todas las natilleras y el portal de cualquiera.

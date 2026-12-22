@@ -370,25 +370,40 @@
                     </td>
                   </tr>
                 </tbody>
-                <!-- Siempre de todos, aunque haya filtro: es la misma cuenta del resumen -->
-                <tfoot>
+                <!-- De los socios que se ven: sigue al filtro y a la búsqueda (totalesFiltrados) -->
+                <tfoot v-if="totalesFiltrados.socios > 0">
                   <!-- Totales un punto más chicos hasta xl: con anchos fijos, las cifras grandes no caben a 1024 px -->
                   <tr class="border-t-2 border-texto-fuerte text-[13px] font-extrabold text-texto-fuerte xl:text-sm">
-                    <td colspan="2" class="px-3 py-3">Total de los {{ datosCierre.length }} socios</td>
-                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(totalAhorros) }}</td>
-                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(utilidadesCierre?.neto || 0) }}</td>
-                    <td class="px-2 py-3 text-right tabular-nums" :class="totalDescontado > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
-                      {{ totalDescontado > 0 ? `−$${formatMoney(totalDescontado)}` : '—' }}
+                    <td colspan="2" class="px-3 py-3">{{ etiquetaTotalesFiltrados }}</td>
+                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(totalesFiltrados.ahorro) }}</td>
+                    <td class="px-2 py-3 text-right tabular-nums">${{ formatMoney(totalesFiltrados.utilidades) }}</td>
+                    <td class="px-2 py-3 text-right tabular-nums" :class="totalesFiltrados.descontado > 0 ? 'text-red-700 oscuro:text-red-300' : 'text-texto-tenue'">
+                      {{ totalesFiltrados.descontado > 0 ? `−$${formatMoney(totalesFiltrados.descontado)}` : '—' }}
                       <!-- Lo que no alcanzó a cruzarse no resta del total: se cobra aparte -->
-                      <span v-if="totalPorCobrar > 0" class="block text-[11px] font-bold text-orange-700 oscuro:text-orange-300">
-                        ${{ formatMoney(totalPorCobrar) }} por cobrar
+                      <span v-if="totalesFiltrados.porCobrar > 0" class="block text-[11px] font-bold text-orange-700 oscuro:text-orange-300">
+                        ${{ formatMoney(totalesFiltrados.porCobrar) }} por cobrar
                       </span>
                     </td>
-                    <td class="px-3 py-3 text-right font-display text-base font-black tabular-nums text-marca-tinta">
-                      ${{ formatMoney(totalCierreGeneral) }}
-                      <span class="block font-sans text-[11px] font-bold text-texto-medio">{{ sociosEntregados.length }} de {{ totalSociosQueReciben }} entregados</span>
-                      <span v-if="sociosEntregados.length > 0" class="block font-sans text-[11px] font-bold text-texto-medio">Faltan ${{ formatMoney(faltaPorEntregar) }}</span>
+                    <td class="px-3 py-3 text-right font-display text-base font-black tabular-nums" :class="totalesFiltrados.entregados > 0 ? 'text-texto-fuerte' : 'text-marca-tinta'">
+                      ${{ formatMoney(totalesFiltrados.aEntregar) }}
+                      <span v-if="totalesFiltrados.reciben > 0" class="block font-sans text-[11px] font-bold text-texto-medio">{{ totalesFiltrados.entregados }} de {{ totalesFiltrados.reciben }} entregados</span>
                     </td>
+                    <td class="hidden xl:table-cell"></td>
+                  </tr>
+                  <tr v-if="totalesFiltrados.entregados > 0" class="text-[13px] font-bold text-marca-tinta xl:text-sm">
+                    <td colspan="5" class="px-3 py-1.5">
+                      − Ya entregado
+                      <span v-if="totalesFiltrados.gmfEntregado > 0" class="font-normal text-texto-suave">· incluye ${{ formatMoney(totalesFiltrados.gmfEntregado) }} de 4×1000</span>
+                    </td>
+                    <td class="px-3 py-1.5 text-right tabular-nums">−${{ formatMoney(totalesFiltrados.entregado) }}</td>
+                    <td class="hidden xl:table-cell"></td>
+                  </tr>
+                  <tr v-if="totalesFiltrados.entregados > 0 || totalesFiltrados.gmfPendiente > 0" class="border-t border-borde text-[13px] font-extrabold text-texto-fuerte xl:text-sm">
+                    <td colspan="5" class="px-3 py-3">
+                      = Falta por entregar
+                      <span v-if="totalesFiltrados.gmfPendiente > 0" class="block text-[11px] font-bold text-texto-suave">Incluye ${{ formatMoney(totalesFiltrados.gmfPendiente) }} de 4×1000</span>
+                    </td>
+                    <td class="px-3 py-3 text-right font-display text-base font-black tabular-nums text-marca-tinta">${{ formatMoney(totalesFiltrados.falta) }}</td>
                     <td class="hidden xl:table-cell"></td>
                   </tr>
                 </tfoot>
@@ -443,6 +458,35 @@
                   </div>
                 </li>
               </ul>
+
+              <!-- Móvil: los mismos totales del pie de la tabla, de los socios que se ven -->
+              <dl v-if="totalesFiltrados.socios > 0" class="border-t-2 border-texto-fuerte px-3.5 py-3 text-sm lg:hidden">
+                <div class="flex items-baseline justify-between gap-3">
+                  <dt class="min-w-0 font-extrabold text-texto-fuerte">
+                    {{ etiquetaTotalesFiltrados }}
+                    <span v-if="totalesFiltrados.reciben > 0" class="block text-[11px] font-bold text-texto-medio">{{ totalesFiltrados.entregados }} de {{ totalesFiltrados.reciben }} entregados</span>
+                  </dt>
+                  <dd class="flex-shrink-0 font-display text-[15px] font-black tabular-nums" :class="totalesFiltrados.entregados > 0 ? 'text-texto-fuerte' : 'text-marca-tinta'">${{ formatMoney(totalesFiltrados.aEntregar) }}</dd>
+                </div>
+                <div v-if="totalesFiltrados.porCobrar > 0" class="mt-1 flex items-baseline justify-between gap-3 text-[13px] font-bold text-orange-700 oscuro:text-orange-300">
+                  <dt>Por cobrar aparte</dt>
+                  <dd class="tabular-nums">${{ formatMoney(totalesFiltrados.porCobrar) }}</dd>
+                </div>
+                <div v-if="totalesFiltrados.entregados > 0" class="mt-1 flex items-baseline justify-between gap-3 font-bold text-marca-tinta">
+                  <dt class="min-w-0">
+                    − Ya entregado
+                    <span v-if="totalesFiltrados.gmfEntregado > 0" class="block text-[11px] font-normal text-texto-suave">Incluye ${{ formatMoney(totalesFiltrados.gmfEntregado) }} de 4×1000</span>
+                  </dt>
+                  <dd class="flex-shrink-0 tabular-nums">−${{ formatMoney(totalesFiltrados.entregado) }}</dd>
+                </div>
+                <div v-if="totalesFiltrados.entregados > 0 || totalesFiltrados.gmfPendiente > 0" class="mt-2 flex items-baseline justify-between gap-3 border-t border-borde pt-2">
+                  <dt class="min-w-0 font-extrabold text-texto-fuerte">
+                    = Falta por entregar
+                    <span v-if="totalesFiltrados.gmfPendiente > 0" class="block text-[11px] font-bold text-texto-suave">Incluye ${{ formatMoney(totalesFiltrados.gmfPendiente) }} de 4×1000</span>
+                  </dt>
+                  <dd class="flex-shrink-0 font-display text-lg font-black tabular-nums text-marca-tinta">${{ formatMoney(totalesFiltrados.falta) }}</dd>
+                </div>
+              </dl>
 
               <p v-if="datosCierreFiltrados.length === 0" class="px-4 py-8 text-center text-sm text-texto-suave">
                 No hay socios que coincidan.
@@ -769,6 +813,9 @@ async function registrarEntrega({ formaPago, fecha, valor4x1000 = 0 }) {
     ))
     notificationStore.exito(`$${formatMoney(valor)} a ${dato.socio?.nombre || 'el socio'}`, 'Entrega registrada')
     entregaAbierta.value = null
+    // Se relee de la base sin esperar: si otra persona marcó entregas mientras tanto, o
+    // algo quedó distinto de lo devuelto, los totales se igualan sin recargar la página.
+    cargarEntregas()
   } catch (e) {
     console.error('Error registrando la entrega del cierre:', e)
     notificationStore.critica(e.message || 'Error desconocido', 'No se pudo registrar la entrega')
@@ -797,6 +844,7 @@ async function anularEntrega() {
     ))
     notificationStore.exito(`${dato.socio?.nombre || 'El socio'} vuelve a quedar por entregar`, 'Entrega desmarcada')
     entregaAbierta.value = null
+    cargarEntregas()
   } catch (e) {
     console.error('Error desmarcando la entrega del cierre:', e)
     notificationStore.critica(e.message || 'Error desconocido', 'No se pudo desmarcar')
@@ -821,6 +869,57 @@ const datosCierreFiltrados = computed(() => {
   if (filtroSocios.value === 'por_entregar') list = list.filter(d => recibeAlgo(d) && !entregaDe(d))
   if (filtroSocios.value === 'entregados') list = list.filter(d => entregaDe(d))
   return list
+})
+
+/*
+ * Totales del pie de la lista: de los socios que se ven (filtro y búsqueda), no de todos;
+ * el resumen de la izquierda ya da la cuenta completa.
+ *
+ * Lo entregado y lo que falta van en filas propias: el «a entregar» de la columna es fijo
+ * (lo que da el cierre), y si «falta» quedaba en letra chica debajo parecía que el total
+ * no bajaba al marcar una entrega. Se cuentan igual que en el resumen —lo entregado con
+ * su 4×1000 y lo pendiente con el 4×1000 estimado si la opción está marcada—, así que con
+ * «Todos» y sin búsqueda dan las mismas cifras.
+ */
+const totalesFiltrados = computed(() => {
+  const lista = datosCierreFiltrados.value
+  const valor = d => parseFloat(d.totalFinal) || 0
+  const sumar = (filas, f) => filas.reduce((s, d) => s + (parseFloat(f(d)) || 0), 0)
+  const ahorro = sumar(lista, d => d.ahorro)
+  const utilidades = sumar(lista, d => d.utilidades)
+  const aEntregar = sumar(lista, d => Math.max(0, valor(d)))
+  const porCobrar = sumar(lista, d => Math.max(0, -valor(d)))
+  // Por diferencia, como totalDescontado: a quien debe solo se le descuenta hasta cero
+  const diferencia = ahorro + utilidades - aEntregar
+  const entregados = lista.filter(d => entregaDe(d))
+  const pendientes = lista.filter(d => recibeAlgo(d) && !entregaDe(d))
+  const gmfPendiente = con4x1000.value ? sumar(pendientes, d => calcular4x1000(valor(d))) : 0
+  return {
+    socios: lista.length,
+    ahorro,
+    utilidades,
+    descontado: diferencia >= 1 ? diferencia : 0,
+    porCobrar,
+    aEntregar,
+    entregados: entregados.length,
+    reciben: lista.filter(d => recibeAlgo(d) || entregaDe(d)).length,
+    entregado: sumar(entregados, d => (parseFloat(entregaDe(d).valor) || 0) + (parseFloat(entregaDe(d).valor_4x1000) || 0)),
+    gmfEntregado: sumar(entregados, d => entregaDe(d).valor_4x1000),
+    gmfPendiente,
+    falta: sumar(pendientes, valor) + gmfPendiente
+  }
+})
+
+const etiquetaTotalesFiltrados = computed(() => {
+  const n = totalesFiltrados.value.socios
+  const socios = `${n} ${n === 1 ? 'socio' : 'socios'}`
+  const filtro = filtrosSocios.value.find(f => f.valor === filtroSocios.value)
+  const hayBusqueda = !!busquedaCierre.value.trim()
+  if (filtroSocios.value === 'todos' && !hayBusqueda) return `Total de los ${socios}`
+  const partes = []
+  if (filtroSocios.value !== 'todos' && filtro) partes.push(filtro.etiqueta.replace(/\s*·\s*\d+$/, ''))
+  if (hayBusqueda) partes.push(`«${busquedaCierre.value.trim()}»`)
+  return `Total de ${socios} · ${partes.join(' · ')}`
 })
 
 const totalCierreGeneral = computed(() => {

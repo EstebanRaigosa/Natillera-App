@@ -3850,6 +3850,7 @@ import {
 } from '../../utils/loteriaMedellin.js'
 import { getAvatarUrl } from '../../utils/avatars.js'
 import { normalizeText } from '../../utils/normalizeText.js'
+import { esSocioRetirado, asignadoVigenteActividad, filaActividadVisible } from '../../utils/socioRetirado.js'
 import { toPng } from 'html-to-image'
 
 const MESES_SORTEO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
@@ -5217,7 +5218,8 @@ async function exportarGrupoAExcel(grupo) {
       
       // Agregar datos de cada socio
       if (sociosActividad && sociosActividad.length > 0) {
-        sociosActividad.forEach(sa => {
+        // Lo que un socio retirado dejó sin pagar no se exporta como pendiente
+        sociosActividad.filter(sa => filaActividadVisible(sa)).forEach(sa => {
           const nombreSocio = sa.socio_natillera?.socio?.nombre || 'N/A'
           
           // Para rifas: obtener números asignados a este socio
@@ -5834,7 +5836,8 @@ async function verDetalleActividad(actividad) {
     // Nota: El estado de mora se calcula y muestra en el frontend
     // No es necesario actualizar la BD cada vez que se abre el detalle
     
-    sociosActividad.value = data || []
+    // Un socio retirado deja de existir para la natillera: solo se ve si dejó la actividad pagada
+    sociosActividad.value = (data || []).filter(sa => filaActividadVisible(sa))
     
     // Limpiar búsqueda al cambiar de actividad
     busquedaNumero.value = ''
@@ -6053,18 +6056,18 @@ async function cargarPagosRifaLiquidada(actividadId) {
   const [{ data: filasSocio }, { data: numeros }] = await Promise.all([
     supabase
       .from('socios_actividad')
-      .select('socio_natillera_id, valor_asignado, valor_pagado, estado, socio_natillera:socios_natillera(socio:socios(nombre))')
+      .select('socio_natillera_id, valor_asignado, valor_pagado, estado, socio_natillera:socios_natillera(estado, socio:socios(nombre))')
       .eq('actividad_id', actividadId),
     supabase
       .from('numeros_rifa')
-      .select('numero, estado, valor, socio_vendedor_id, nombre_comprador, socio_vendedor:socios_natillera(socio:socios(nombre))')
+      .select('numero, estado, valor, socio_vendedor_id, nombre_comprador, socio_vendedor:socios_natillera(estado, socio:socios(nombre))')
       .eq('actividad_id', actividadId)
   ])
   if (id !== consultaPagosRifa) return
 
   const porSocio = {}
   const entrada = (clave, nombre) => {
-    if (!porSocio[clave]) porSocio[clave] = { clave, nombre, numeros: [], asignadoNumeros: 0, pagadoNumeros: 0, filaSocio: null }
+    if (!porSocio[clave]) porSocio[clave] = { clave, nombre, numeros: [], asignadoNumeros: 0, pagadoNumeros: 0, filaSocio: null, retirado: false }
     return porSocio[clave]
   }
   for (const n of numeros || []) {
@@ -6074,21 +6077,26 @@ async function cargarPagosRifaLiquidada(actividadId) {
     if (!n.socio_vendedor_id && comprador.toLowerCase().startsWith('faltante')) continue
     const clave = n.socio_vendedor_id || `comprador:${comprador}`
     const e = entrada(clave, n.socio_vendedor?.socio?.nombre || comprador || 'Sin nombre')
+    if (esSocioRetirado(n.socio_vendedor)) e.retirado = true
     const valor = Number(n.valor) || 0
     e.numeros.push(n.numero)
     e.asignadoNumeros += valor
     if (n.estado === 'pagado') e.pagadoNumeros += valor
   }
   for (const sa of filasSocio || []) {
-    entrada(sa.socio_natillera_id, sa.socio_natillera?.socio?.nombre || 'Socio').filaSocio = sa
+    const e = entrada(sa.socio_natillera_id, sa.socio_natillera?.socio?.nombre || 'Socio')
+    e.filaSocio = sa
+    if (esSocioRetirado(sa.socio_natillera)) e.retirado = true
   }
 
   pagosRifaLiquidada.value = Object.values(porSocio)
     .map((e) => {
-      const valorAPagar = e.asignadoNumeros || Number(e.filaSocio?.valor_asignado) || 0
+      const asignado = e.asignadoNumeros || Number(e.filaSocio?.valor_asignado) || 0
       const pagadoSocio = Number(e.filaSocio?.valor_pagado) || 0
-      const pagadoPorEstado = e.filaSocio?.estado === 'pagado' ? valorAPagar : 0
-      const valorPagado = Math.min(valorAPagar, Math.max(e.pagadoNumeros, pagadoSocio, pagadoPorEstado))
+      const pagadoPorEstado = e.filaSocio?.estado === 'pagado' ? asignado : 0
+      const valorPagado = Math.min(asignado, Math.max(e.pagadoNumeros, pagadoSocio, pagadoPorEstado))
+      // A un retirado no se le cobra lo que falta: solo cuenta lo que pagó (y si no pagó nada, sale de la lista)
+      const valorAPagar = e.retirado ? valorPagado : asignado
       return {
         clave: e.clave,
         nombre: e.nombre,
@@ -6869,10 +6877,11 @@ async function fetchActividades() {
           // Obtener totales de socios_actividad
           const { data: sociosActividad, error: errorSocios } = await supabase
             .from('socios_actividad')
-            .select('id, valor_asignado, valor_pagado, estado')
+            .select('id, valor_asignado, valor_pagado, estado, socio_natillera:socios_natillera(estado)')
             .eq('actividad_id', actividad.id)
           if (!errorSocios && sociosActividad) {
-            const totalAsignado = sociosActividad.reduce((sum, sa) => sum + (Number(sa.valor_asignado) || 0), 0)
+            // Lo que un retirado dejó sin pagar no se espera: la actividad se completa con lo de los activos
+            const totalAsignado = sociosActividad.reduce((sum, sa) => sum + asignadoVigenteActividad(sa), 0)
             const totalPagado = sociosActividad.reduce((sum, sa) => sum + (Number(sa.valor_pagado) || 0), 0)
             // Auto-finalizar: las actividades NO liquidables (todo lo que no sea rifa) se marcan
             // como finalizadas apenas lo recaudado alcanza el valor asignado. Las rifas se

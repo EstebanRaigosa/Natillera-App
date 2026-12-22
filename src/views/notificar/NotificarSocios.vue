@@ -354,6 +354,8 @@ async function cargar() {
         .from('socios_natillera')
         .select('id, estado, valor_cuota_individual, socio:socios(id, nombre, telefono, avatar_seed)')
         .eq('natillera_id', id.value)
+        // A un retirado no se le cobra ni se le recuerda nada: no sale en la lista
+        .eq('estado', 'activo')
     ])
     if (natRes.error) throw natRes.error
     if (sociosRes.error) throw sociosRes.error

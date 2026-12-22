@@ -62,13 +62,20 @@
           </p>
         </div>
 
+        <!-- Cerrar no resuelve nada: lo deja claro a quien ve solicitudes de natilleras ajenas -->
+        <p v-if="esSuperAdmin" class="solicitudes-modal__nota">
+          Cerrar no aprueba ni rechaza: las solicitudes siguen pendientes para el administrador de cada natillera.
+        </p>
+
         <section v-for="grupo in grupos" :key="grupo.natilleraId">
-          <h4 v-if="grupos.length > 1" class="ds-overline mb-2">{{ grupo.nombre }}</h4>
           <ul class="space-y-2.5">
+            <!-- La natillera va en cada solicitud, no solo como título de grupo: con una sola
+                 natillera el título no salía y no había cómo saber de cuál era. -->
             <SolicitudVinculoItem
               v-for="sol in grupo.solicitudes"
               :key="sol.id"
               :solicitud="sol"
+              :natillera-nombre="sol.natillera_nombre"
               :socios="sociosPorNatillera[sol.natillera_id] || []"
               :ocupado="ocupado"
               @aprobar="socioId => resolver(sol, true, { socioId })"
@@ -111,7 +118,7 @@
       class="flex-shrink-0 border-t border-[color:var(--surface-divider)] bg-superficie-tarjeta px-5 sm:px-6 pt-4 flex flex-row gap-2.5"
       :style="{ paddingBottom: `calc(max(1.25rem, env(safe-area-inset-bottom, 0px)) + ${tapado}px)` }"
     >
-      <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="cerrarMasTarde">Más tarde</button>
+      <button type="button" class="btn-modal-secondary flex-1" :disabled="ocupado" @click="cerrarMasTarde">{{ esSuperAdmin ? 'Cerrar' : 'Más tarde' }}</button>
       <button
         v-if="solicitudes.length > 1"
         type="button"
@@ -158,13 +165,22 @@ const abierto = ref(false)
 const ocupado = ref(false)
 useBodyScrollLock(abierto)
 
-// «Más tarde» no vuelve a abrirla en esta sesión para las MISMAS solicitudes; una nueva sí.
+// Mismo criterio que la barra lateral (DashboardLayout.vue)
+const esSuperAdmin = computed(() => (authStore.userEmail || '').toLowerCase().trim() === 'raigo.16@gmail.com')
+
+/*
+ * «Más tarde» no vuelve a abrirla en esta sesión para las MISMAS solicitudes; una nueva sí.
+ * El superadmin ve las de todas las natilleras y casi nunca le toca resolverlas: al cerrar,
+ * se recuerda también entre sesiones para no sacársela otra vez cada vez que entra. Solo
+ * cambia lo que ve él; la solicitud sigue pendiente en la base de datos.
+ */
 const CLAVE_VISTAS = 'natillerapp_solicitudes_vinculo_vistas'
+const almacen = () => (esSuperAdmin.value ? localStorage : sessionStorage)
 function idsVistas() {
-  try { return new Set(JSON.parse(sessionStorage.getItem(CLAVE_VISTAS) || '[]')) } catch { return new Set() }
+  try { return new Set(JSON.parse(almacen().getItem(CLAVE_VISTAS) || '[]')) } catch { return new Set() }
 }
 function marcarVistas() {
-  try { sessionStorage.setItem(CLAVE_VISTAS, JSON.stringify(solicitudes.value.map(s => s.id))) } catch { /* sin almacenamiento */ }
+  try { almacen().setItem(CLAVE_VISTAS, JSON.stringify(solicitudes.value.map(s => s.id))) } catch { /* sin almacenamiento */ }
 }
 
 const subtitulo = computed(() => {
@@ -345,6 +361,14 @@ watch([abierto, () => solicitudes.value.length, () => push.estado.value], () => 
   -webkit-tap-highlight-color: transparent;
 }
 .solicitudes-modal__x:hover { background: rgba(255, 255, 255, 0.15); }
+.solicitudes-modal__nota {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--superficie-suave);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--texto-medio);
+}
 .solicitudes-modal__push {
   display: flex;
   align-items: center;

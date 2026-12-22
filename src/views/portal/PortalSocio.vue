@@ -802,6 +802,7 @@ import { usePortalNavegacion } from '../../composables/usePortalNavegacion'
 import { construirEstadoSocio, calcularEstadoRealCuota, formatoPeriodoCuota } from '../../composables/useEstadoSocio'
 import { formatMoney } from '../../utils/formatMoney'
 import { formatDate, parseDateLocal } from '../../utils/formatDate'
+import { filaActividadSaldada } from '../../utils/socioRetirado.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -900,6 +901,23 @@ watch(() => [datos.value?.natillera?.id, authStore.user?.id, comoSuperadmin.valu
 const diasGracia = computed(() => datos.value?.natillera?.reglas_multas?.dias_gracia || 3)
 const natilleraCerrada = computed(() => String(datos.value?.natillera?.estado || '').toLowerCase() === 'cerrada')
 const socioRetirado = computed(() => String(datos.value?.socio?.estado || 'activo') !== 'activo')
+/*
+ * Retirado: la natillera ya no le cobra nada. Se le deja solo lo que pagó (su historial) y
+ * desaparece lo que quedó sin pagar, así no ve «Debes hoy», mora ni próxima cuota. Al
+ * reactivarlo, el RPC vuelve a traer estado 'activo' y todo reaparece sin tocar la base.
+ */
+const cuotasVigentes = computed(() => {
+  const lista = datos.value?.cuotas || []
+  return socioRetirado.value ? lista.filter(c => c.estado === 'pagada') : lista
+})
+const actividadesVigentes = computed(() => {
+  const lista = datos.value?.actividades || []
+  return socioRetirado.value ? lista.filter(a => filaActividadSaldada(a)) : lista
+})
+const prestamosVigentes = computed(() => {
+  const lista = datos.value?.prestamos || []
+  return socioRetirado.value ? lista.filter(p => p.estado === 'pagado') : lista
+})
 const primerNombre = computed(() => (datos.value?.socio?.nombre || '').trim().split(/\s+/)[0] || '')
 
 // La sanción es la guardada en cada cuota: la mantiene al día la app del admin. El socio no
@@ -914,15 +932,15 @@ const estado = computed(() => {
   return construirEstadoSocio({
     socio: { nombre: datos.value.socio.nombre, telefono: datos.value.socio.telefono },
     natillera: datos.value.natillera,
-    cuotas: datos.value.cuotas || [],
+    cuotas: cuotasVigentes.value,
     sancionesMap: {},
-    sociosActividad: datos.value.actividades || [],
-    planPagos: (datos.value.prestamos || []).flatMap(p => p.plan || [])
+    sociosActividad: actividadesVigentes.value,
+    planPagos: prestamosVigentes.value.flatMap(p => p.plan || [])
   })
 })
 
 const cuotas = computed(() =>
-  (datos.value?.cuotas || []).map(c => {
+  cuotasVigentes.value.map(c => {
     const real = calcularEstadoRealCuota(c, diasGracia.value)
     return { ...c, estadoReal: ETIQUETA_ESTADO[real] ? real : 'programada', periodo: formatoPeriodoCuota(c) }
   })
@@ -1081,7 +1099,7 @@ function abonosConCuotas(prestamo) {
 const prestamos = computed(() => {
   const hoy = new Date()
   hoy.setHours(0, 0, 0, 0)
-  return (datos.value?.prestamos || []).map(p0 => {
+  return prestamosVigentes.value.map(p0 => {
     const p = { ...p0, abonos: abonosConCuotas(p0) }
     // Estado de cada cuota del plan: pagada, en mora (venció sin pagar) o por venir. La
     // primera que aún no vence es «la siguiente»; el resto quedan programadas.
@@ -1156,7 +1174,7 @@ function textoLoteria(act) {
 }
 
 const actividades = computed(() =>
-  (datos.value?.actividades || [])
+  actividadesVigentes.value
     .map((a, i) => {
       const act = a.actividad || {}
       const fecha = fechaDeActividad(a)
