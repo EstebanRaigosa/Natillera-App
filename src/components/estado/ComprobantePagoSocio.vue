@@ -10,6 +10,7 @@
     crecen o con `nowrap`.
   -->
   <div
+    data-tema="claro"
     :style="{ width: fluido ? '100%' : '380px', maxWidth: fluido ? '380px' : 'none' }"
     style="box-sizing: border-box; margin: 0 auto; font-family: Mulish, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; color: #1f2a24;"
   >
@@ -31,6 +32,14 @@
       <div style="padding: 12px 12px 0;">
         <section :style="SECCION">
           <p :style="TITULO">Información del pago</p>
+          <!-- El estado va primero y destacado: es lo que se busca al abrir el comprobante -->
+          <div
+            :style="pago.esParcial ? 'background: #fdebd3; color: #8a4210;' : 'background: #e3f1e6; color: #1b5e37;'"
+            style="display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; padding: 10px 12px; border-radius: 10px;"
+          >
+            <component :is="pago.esParcial ? ClockIconSolido : CheckCircleIconSolido" style="flex-shrink: 0; width: 26px; height: 26px;" aria-hidden="true" />
+            <span style="flex: 1; font-size: 18px; font-weight: 800; line-height: 1.2; white-space: nowrap;">{{ pago.esParcial ? 'Abono parcial' : 'Pagado' }}</span>
+          </div>
           <!-- Con wrap: en un iPhone SE el valor baja de renglón en vez de partir palabras -->
           <div
             v-for="dato in datosPago"
@@ -40,14 +49,6 @@
             <component :is="dato.icono" :style="ICONO" aria-hidden="true" />
             <span style="flex-shrink: 0; color: #5d6a63; white-space: nowrap;">{{ dato.etiqueta }}</span>
             <span style="flex: 1 1 110px; min-width: 0; text-align: right; overflow-wrap: break-word; white-space: pre-line;">{{ dato.valor }}</span>
-          </div>
-          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 6px 0;">
-            <CheckCircleIcon :style="ICONO" aria-hidden="true" />
-            <span style="flex: 1; color: #5d6a63; white-space: nowrap;">Estado</span>
-            <span
-              :style="pago.esParcial ? 'background: #fdebd3; color: #8a4210;' : 'background: #e3f1e6; color: #1b5e37;'"
-              style="flex-shrink: 0; padding: 3px 12px; border-radius: 9999px; font-size: 13px; font-weight: 800; white-space: nowrap;"
-            >{{ pago.esParcial ? 'Abono parcial' : 'Pagado' }}</span>
           </div>
         </section>
 
@@ -93,7 +94,6 @@ import {
   ArrowsRightLeftIcon,
   BanknotesIcon,
   CalendarIcon,
-  CheckCircleIcon,
   ClockIcon,
   CreditCardIcon,
   ExclamationTriangleIcon,
@@ -102,6 +102,7 @@ import {
   TicketIcon,
   UserIcon
 } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon as CheckCircleIconSolido, ClockIcon as ClockIconSolido } from '@heroicons/vue/24/solid'
 import { formatMoney } from '../../utils/formatMoney'
 import { TIPOS_COMPROBANTE } from '../comprobantes/tiposComprobante'
 import BilleteComprobante from '../comprobantes/BilleteComprobante.vue'
