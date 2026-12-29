@@ -31,29 +31,31 @@
 
       <div style="padding: 12px 12px 0;">
         <section :style="SECCION">
-          <p :style="TITULO">Información del pago</p>
-          <!-- El estado va primero y destacado: es lo que se busca al abrir el comprobante -->
-          <div
-            :style="pago.esParcial ? 'background: #fdebd3; color: #8a4210;' : 'background: #e3f1e6; color: #1b5e37;'"
-            style="display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; padding: 10px 12px; border-radius: 10px;"
-          >
-            <component :is="pago.esParcial ? ClockIconSolido : CheckCircleIconSolido" style="flex-shrink: 0; width: 26px; height: 26px;" aria-hidden="true" />
-            <span style="flex: 1; font-size: 18px; font-weight: 800; line-height: 1.2; white-space: nowrap;">{{ pago.esParcial ? 'Abono parcial' : 'Pagado' }}</span>
+          <!-- El estado va arriba y en sólido: es lo que se busca al abrir el comprobante -->
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;">
+            <p :style="TITULO" style="white-space: nowrap;">Información del pago</p>
+            <span
+              :style="{ background: pago.esParcial ? '#a04a12' : '#1b5e37' }"
+              style="flex-shrink: 0; display: flex; align-items: center; gap: 5px; padding: 4px 12px 4px 7px; border-radius: 9999px; color: #ffffff; font-size: 14px; font-weight: 800; line-height: 1.3; white-space: nowrap;"
+            >
+              <component :is="pago.esParcial ? ClockIconSolido : CheckCircleIconSolido" style="flex-shrink: 0; width: 18px; height: 18px;" aria-hidden="true" />
+              {{ pago.esParcial ? 'Abono parcial' : 'Pagado' }}
+            </span>
           </div>
-          <!-- Con wrap: en un iPhone SE el valor baja de renglón en vez de partir palabras -->
-          <div
-            v-for="dato in datosPago"
-            :key="dato.etiqueta"
-            style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 6px 0;"
-          >
-            <component :is="dato.icono" :style="ICONO" aria-hidden="true" />
-            <span style="flex-shrink: 0; color: #5d6a63; white-space: nowrap;">{{ dato.etiqueta }}</span>
-            <span style="flex: 1 1 110px; min-width: 0; text-align: right; overflow-wrap: break-word; white-space: pre-line;">{{ dato.valor }}</span>
+          <!-- Dos columnas; en un iPhone SE pasan a una en vez de partir palabras -->
+          <div style="display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 10px;">
+            <div v-for="dato in datosPago" :key="dato.etiqueta" style="flex: 1 1 130px; min-width: 0; display: flex; align-items: flex-start; gap: 8px;">
+              <component :is="dato.icono" :style="ICONO" style="margin-top: 1px;" aria-hidden="true" />
+              <div style="flex: 1; min-width: 0;">
+                <p style="margin: 0; font-size: 12px; line-height: 1.3; color: #5d6a63; white-space: nowrap;">{{ dato.etiqueta }}</p>
+                <p style="margin: 0; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; white-space: pre-line;">{{ dato.valor }}</p>
+              </div>
+            </div>
           </div>
         </section>
 
         <section v-if="conceptos.length > 0 || resumen.length > 0" :style="SECCION" style="margin-top: 10px;">
-          <p :style="TITULO">Conceptos de pago</p>
+          <p :style="TITULO" style="margin-bottom: 4px;">Conceptos de pago</p>
           <div v-for="c in conceptos" :key="c.clave" style="display: flex; align-items: center; gap: 10px; padding: 6px 0;">
             <component :is="c.icono" :style="ICONO" aria-hidden="true" />
             <span style="flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: break-word;">{{ c.etiqueta }}</span>
@@ -123,7 +125,7 @@ const props = defineProps({
 const num = v => Number(v) || 0
 
 const SECCION = 'background: #ffffff; border-radius: 14px; padding: 14px 16px 10px;'
-const TITULO = 'margin: 0 0 4px; font-size: 15px; font-weight: 800; line-height: 1.3;'
+const TITULO = 'margin: 0; font-size: 15px; font-weight: 800; line-height: 1.3;'
 const ICONO = 'flex-shrink: 0; width: 20px; height: 20px; color: #6b9079;'
 const RENGLON = 'display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0;'
 
@@ -140,11 +142,18 @@ const CONCEPTO = {
 // Un monto de decenas de millones no cabe junto al dibujo en pantallas angostas
 const tamanoMonto = computed(() => formatMoney(props.pago.total).length > 9 ? '28px' : '36px')
 
+// «15 de diciembre de 2026» no cabe en un renglón de media tarjeta: queda «15 dic 2026»
+function fechaCorta(fecha) {
+  return String(fecha || '').replace(/^(\d{1,2}) de ([a-z]{3})[a-z]* de (\d{4})$/i, '$1 $2 $3')
+}
+
+// Los largos juntos y los cortos juntos, para que cada fila de dos quede pareja
+// El período se parte en su separador («Diciembre 2026 - 1ra Quincena») para no dejarlo colgando
 const datosPago = computed(() => [
   { etiqueta: 'Socio', valor: props.pago.socioNombre || 'Socio', icono: UserIcon },
-  { etiqueta: 'Fecha de pago', valor: props.pago.fecha || '—', icono: CalendarIcon },
-  { etiqueta: 'Forma de pago', valor: props.pago.formaPago || '—', icono: ArrowsRightLeftIcon },
-  { etiqueta: 'Qué se paga', valor: props.pago.periodo || '—', icono: ClockIcon }
+  { etiqueta: 'Qué se paga', valor: (props.pago.periodo || '—').replace(/ [-·] /, '\n'), icono: ClockIcon },
+  { etiqueta: 'Fecha de pago', valor: fechaCorta(props.pago.fecha) || '—', icono: CalendarIcon },
+  { etiqueta: 'Forma de pago', valor: props.pago.formaPago || '—', icono: ArrowsRightLeftIcon }
 ])
 
 // Con detalle, una fila por actividad o cuota de préstamo; sin él, una fila con el total.
