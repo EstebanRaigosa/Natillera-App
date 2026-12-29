@@ -1,76 +1,67 @@
 <template>
   <!--
-    Comprobante de un pago: lo usan Cuotas y el portal del socio. Cabecera verde con monedas,
-    una tarjeta con el monto y los datos, otra con los conceptos, y el código al pie.
-    Sobrio a propósito: solo resaltan el monto y lo que falta. Iconos de un solo color, sin
-    fondos, puntos guía ni sombras: con todo eso se veía saturado.
-    Estilos en línea porque se convierte en imagen (html-to-image). Los renglones de datos van
-    en flex con wrap y no en rejilla: en un iPhone SE no caben dos columnas y las palabras
-    largas («Transferencia») se partían.
-    Ningún texto queda en una caja de su ancho justo: html-to-image fija ese ancho en píxeles
-    y, con la mínima diferencia de fuente, la imagen partía las palabras («Cuot-a»). Por eso
-    los textos van en cajas `flex: 1` o con `nowrap`.
+    Comprobante de un pago: lo usan Cuotas y el portal del socio. Cabecera verde con el monto y
+    dos secciones: la información del pago y los conceptos. El código va al pie.
+    Sobrio a propósito: solo resaltan el monto, el estado y lo que falta. Iconos de línea de un
+    solo color, sin sombras ni fondos de color por concepto: con eso se veía saturado.
+    Estilos en línea porque se convierte en imagen (html-to-image). Ningún texto queda en una
+    caja de su ancho justo: html-to-image fija ese ancho en píxeles y, con la mínima diferencia
+    de fuente, la imagen partía las palabras («Cuot-a»). Por eso van en cajas flexibles que
+    crecen o con `nowrap`.
   -->
   <div
     :style="{ width: fluido ? '100%' : '380px', maxWidth: fluido ? '380px' : 'none' }"
     style="box-sizing: border-box; margin: 0 auto; font-family: Mulish, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; color: #1f2a24;"
   >
     <div style="background: #eef1ee; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px -12px rgba(15, 83, 45, 0.35);">
-      <div style="position: relative; background: #1b5e37; color: #ffffff; padding: 28px 20px 72px;">
-        <MonedasComprobante style="position: absolute; right: 20px; top: 24px; width: 30%; max-width: 104px; height: auto; display: block;" />
-        <div style="position: relative; width: 62%;">
-          <p style="margin: 0; font-size: 19px; font-weight: 800; line-height: 1.2;">{{ TIPOS_COMPROBANTE.cuota.titulo }}</p>
-          <p style="margin: 0; color: #d3e4d8; overflow-wrap: anywhere;">{{ pago.natilleraNombre || 'Natillera' }}</p>
+      <div style="background: #1b5e37; color: #ffffff; padding: 20px 22px;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+          <p style="flex-shrink: 0; margin: 0; font-size: 16px; font-weight: 800; line-height: 1.3; white-space: nowrap;">{{ TIPOS_COMPROBANTE.cuota.titulo }}</p>
+          <p style="flex: 1; min-width: 0; margin: 0; text-align: right; line-height: 1.3; color: #d3e4d8; overflow-wrap: break-word;">{{ pago.natilleraNombre || 'Natillera' }}</p>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 18px;">
+          <div style="flex-shrink: 0;">
+            <p style="margin: 0; color: #d3e4d8; white-space: nowrap;">Monto pagado</p>
+            <p :style="{ fontSize: tamanoMonto }" style="margin: 0; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap;">${{ formatMoney(pago.total) }}</p>
+          </div>
+          <BilleteComprobante style="flex: 0 1 102px; min-width: 40px; height: auto; display: block;" />
         </div>
       </div>
 
-      <div style="position: relative; margin-top: -48px; padding: 0 14px;">
-        <!-- Monto, estado, fecha y datos del pago -->
-        <div :style="TARJETA" style="padding: 16px 18px;">
-          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;">
-            <div>
-              <p style="margin: 0; white-space: nowrap;">Monto pagado</p>
-              <p style="margin: 1px 0 0; font-size: 33px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: #1b5e37; white-space: nowrap;">${{ formatMoney(pago.total) }}</p>
-            </div>
+      <div style="padding: 12px 12px 0;">
+        <section :style="SECCION">
+          <p :style="TITULO">Información del pago</p>
+          <!-- Con wrap: en un iPhone SE el valor baja de renglón en vez de partir palabras -->
+          <div
+            v-for="dato in datosPago"
+            :key="dato.etiqueta"
+            style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 6px 0;"
+          >
+            <component :is="dato.icono" :style="ICONO" aria-hidden="true" />
+            <span style="flex-shrink: 0; color: #5d6a63; white-space: nowrap;">{{ dato.etiqueta }}</span>
+            <span style="flex: 1 1 110px; min-width: 0; text-align: right; overflow-wrap: break-word; white-space: pre-line;">{{ dato.valor }}</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 6px 0;">
+            <CheckCircleIcon :style="ICONO" aria-hidden="true" />
+            <span style="flex: 1; color: #5d6a63; white-space: nowrap;">Estado</span>
             <span
               :style="pago.esParcial ? 'background: #fdebd3; color: #8a4210;' : 'background: #e3f1e6; color: #1b5e37;'"
               style="flex-shrink: 0; padding: 3px 12px; border-radius: 9999px; font-size: 13px; font-weight: 800; white-space: nowrap;"
-            >{{ pago.esParcial ? 'Abono parcial' : 'Cuota al día' }}</span>
+            >{{ pago.esParcial ? 'Abono parcial' : 'Pagado' }}</span>
           </div>
-          <div style="display: flex; align-items: flex-start; gap: 6px; margin-top: 7px;">
-            <CalendarIcon :style="ICONO" style="width: 18px; height: 18px; margin-top: 1px;" aria-hidden="true" />
-            <p style="flex: 1; margin: 0; min-width: 0; color: #4c5851;">Fecha de pago: <span style="color: #1f2a24;">{{ pago.fecha || '—' }}</span></p>
+        </section>
+
+        <section v-if="conceptos.length > 0 || resumen.length > 0" :style="SECCION" style="margin-top: 10px;">
+          <p :style="TITULO">Conceptos de pago</p>
+          <div v-for="c in conceptos" :key="c.clave" style="display: flex; align-items: center; gap: 10px; padding: 6px 0;">
+            <component :is="c.icono" :style="ICONO" aria-hidden="true" />
+            <span style="flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: break-word;">{{ c.etiqueta }}</span>
+            <span style="flex-shrink: 0; font-weight: 600; white-space: nowrap;">${{ formatMoney(c.valor) }}</span>
           </div>
 
-          <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e8ede9;">
-            <div
-              v-for="dato in datosPago"
-              :key="dato.etiqueta"
-              :style="{ flex: dato.ancho ? '1 1 100%' : '1 1 130px' }"
-              style="display: flex; align-items: center; gap: 10px; min-width: 0;"
-            >
-              <component :is="dato.icono" :style="ICONO" aria-hidden="true" />
-              <div style="flex: 1; min-width: 0;">
-                <p style="margin: 0; font-size: 13px; color: #5d6a63;">{{ dato.etiqueta }}</p>
-                <p style="margin: 0; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-line;">{{ dato.valor }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Conceptos, abonos de la cuota y lo que falta -->
-        <div v-if="conceptos.length > 0 || resumen.length > 0" :style="TARJETA" style="margin-top: 10px; padding: 14px 18px 10px;">
-          <template v-if="conceptos.length > 0">
-            <p style="margin: 0 0 4px; font-size: 13px; color: #5d6a63;">Conceptos pagados</p>
-            <div v-for="c in conceptos" :key="c.clave" style="display: flex; align-items: center; gap: 10px; padding: 6px 0;">
-              <component :is="c.icono" :style="ICONO" aria-hidden="true" />
-              <span style="flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: break-word;">{{ c.etiqueta }}</span>
-              <span style="flex-shrink: 0; font-weight: 600; white-space: nowrap;">${{ formatMoney(c.valor) }}</span>
-            </div>
-          </template>
-
+          <!-- Abonos de la cuota y lo que falta -->
           <div
-            v-if="abonos.length > 1 || resumen.length > 0"
+            v-if="resumen.length > 0"
             :style="conceptos.length > 0 ? 'border-top: 1px solid #e8ede9; margin-top: 8px; padding-top: 8px;' : ''"
           >
             <template v-if="abonos.length > 1">
@@ -87,10 +78,10 @@
               <span :style="r.falta ? 'color: #a04a12; font-size: 19px; font-weight: 800;' : 'font-weight: 600;'" style="flex-shrink: 0; white-space: nowrap;">${{ formatMoney(r.valor) }}</span>
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
-      <p style="margin: 0; padding: 12px 16px 16px; text-align: center; font-size: 13px; color: #5d6a63; overflow-wrap: anywhere;">Natillerapp<template v-if="pago.codigo"> · Comprobante <span style="white-space: nowrap;">{{ pago.codigo }}</span></template></p>
+      <p style="margin: 0; padding: 12px 16px 16px; text-align: center; font-size: 13px; color: #5d6a63;">Natillerapp<template v-if="pago.codigo"> · Comprobante <span style="white-space: nowrap;">{{ pago.codigo }}</span></template></p>
     </div>
   </div>
 </template>
@@ -102,6 +93,7 @@ import {
   ArrowsRightLeftIcon,
   BanknotesIcon,
   CalendarIcon,
+  CheckCircleIcon,
   ClockIcon,
   CreditCardIcon,
   ExclamationTriangleIcon,
@@ -112,7 +104,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import { formatMoney } from '../../utils/formatMoney'
 import { TIPOS_COMPROBANTE } from '../comprobantes/tiposComprobante'
-import MonedasComprobante from '../comprobantes/MonedasComprobante.vue'
+import BilleteComprobante from '../comprobantes/BilleteComprobante.vue'
 
 const props = defineProps({
   /**
@@ -129,7 +121,8 @@ const props = defineProps({
 
 const num = v => Number(v) || 0
 
-const TARJETA = 'background: #ffffff; border-radius: 16px;'
+const SECCION = 'background: #ffffff; border-radius: 14px; padding: 14px 16px 10px;'
+const TITULO = 'margin: 0 0 4px; font-size: 15px; font-weight: 800; line-height: 1.3;'
 const ICONO = 'flex-shrink: 0; width: 20px; height: 20px; color: #6b9079;'
 const RENGLON = 'display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0;'
 
@@ -143,10 +136,14 @@ const CONCEPTO = {
   impuesto: { icono: ReceiptPercentIcon }
 }
 
+// Un monto de decenas de millones no cabe junto al dibujo en pantallas angostas
+const tamanoMonto = computed(() => formatMoney(props.pago.total).length > 9 ? '28px' : '36px')
+
 const datosPago = computed(() => [
   { etiqueta: 'Socio', valor: props.pago.socioNombre || 'Socio', icono: UserIcon },
+  { etiqueta: 'Fecha de pago', valor: props.pago.fecha || '—', icono: CalendarIcon },
   { etiqueta: 'Forma de pago', valor: props.pago.formaPago || '—', icono: ArrowsRightLeftIcon },
-  { etiqueta: 'Período', valor: props.pago.periodo || '—', icono: ClockIcon, ancho: true }
+  { etiqueta: 'Qué se paga', valor: props.pago.periodo || '—', icono: ClockIcon }
 ])
 
 // Con detalle, una fila por actividad o cuota de préstamo; sin él, una fila con el total.
