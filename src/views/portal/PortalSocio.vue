@@ -1406,7 +1406,8 @@ function abrirPago(pago) {
       ...pago,
       abonos,
       esParcial: !!cuota && cuota.estadoReal !== 'pagada',
-      pendienteCuota: cuota ? Math.max(0, num(cuota.valor_cuota) - num(cuota.valor_pagado)) : 0
+      pendienteCuota: cuota ? Math.max(0, num(cuota.valor_cuota) - num(cuota.valor_pagado)) : 0,
+      totalPagado: num(cuota?.valor_pagado)
     }
   }
 }

@@ -25,7 +25,7 @@
           :style="cardMaxWidth ? { '--ancho-card': cardMaxWidth } : undefined"
           @click.stop
         >
-          <slot />
+          <slot :ampliar="SIN_AMPLIAR" />
         </div>
       </div>
       <!-- Versión Android/desktop: respeta las clases que ya usabas -->
@@ -46,7 +46,7 @@
           :style="maximizada ? estiloMaximizada : { position: 'relative', zIndex: 10 }"
           @click.stop
         >
-          <slot />
+          <slot :ampliar="ampliar" />
           <!--
             Ampliar, solo en escritorio (puntero fino y >= 1024 px). Va después del slot para
             que la cabecera siga siendo el primer hijo de la card (el CSS de abajo la busca así).
@@ -55,7 +55,7 @@
             botón se pone junto a la X. Fondo oscuro translúcido para verse sobre verde o blanco.
           -->
           <button
-            v-if="puedeMaximizar"
+            v-if="puedeMaximizar && !ampliarPropio"
             type="button"
             :class="[
               'absolute z-30 flex h-11 w-11 items-center justify-center rounded-full [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
@@ -77,7 +77,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { ArrowsPointingOutIcon, ArrowsPointingInIcon } from '@heroicons/vue/24/outline'
 import { useIsIos } from '../composables/useIsIos'
 import { useTapadoInferior } from '../composables/useTapadoInferior'
@@ -137,7 +137,12 @@ const props = defineProps({
   /** iOS: ancho máximo de la card (ej. '28rem' para max-w-md, '42rem' para max-w-2xl) */
   cardMaxWidth: { type: String, default: '' },
   /** Escritorio: botón para que la card ocupe toda la pantalla. `false` para quitarlo. */
-  maximizable: { type: Boolean, default: true }
+  maximizable: { type: Boolean, default: true },
+  /**
+   * La cabecera del modal pinta su propio botón de ampliar (con `v-slot="{ ampliar }"`). Para
+   * cabeceras que no siguen el patrón centrado: ahí el botón flotante caía encima del icono.
+   */
+  ampliarPropio: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['close'])
@@ -221,6 +226,13 @@ if (typeof window !== 'undefined' && window.matchMedia) {
   consultaEscritorio.addEventListener?.('change', alCambiarEscritorio)
 }
 watch(() => props.maximizable, alCambiarEscritorio)
+// Lo que recibe el slot para pintar el botón en su cabecera (ver `ampliarPropio`).
+const SIN_AMPLIAR = { disponible: false, activo: false, alternar: () => {} }
+const ampliar = computed(() => ({
+  disponible: puedeMaximizar.value,
+  activo: maximizada.value,
+  alternar: alternarAmpliada
+}))
 // Al cerrar vuelve a su tamaño; al abrir, ampliado de entrada si es portátil pequeño.
 watch(() => props.show, async (visible) => {
   if (!visible) {

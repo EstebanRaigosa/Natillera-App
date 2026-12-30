@@ -5480,7 +5480,9 @@
 
     <!-- Modal Confirmación de Pago con Comprobante Visual (skill natillerapp-modals) -->
     <ModalWrapper
+      v-slot="{ ampliar }"
       :show="!!modalConfirmacion"
+      :ampliar-propio="true"
       :z-index="50"
       align="bottom"
       :persistent="true"
@@ -5493,50 +5495,48 @@
     >
         <!--
           Sin cabecera de marca: el ticket ya trae la suya (verde, con el tipo de comprobante) y
-          dos cabeceras verdes seguidas sobraban. Solo una barra mínima con la confirmación y la X,
-          que tiene que seguir a mano (excepción al patrón de la skill de modales, a pedido).
+          dos cabeceras verdes seguidas competían. Una fila clara que confirma el pago y deja el
+          protagonismo al comprobante (excepción al patrón de la skill de modales, a pedido).
+          Ampliar va en la misma fila (`ampliar-propio`): flotando caía encima del icono.
         -->
-        <div class="flex flex-shrink-0 items-center gap-2 bg-superficie-tarjeta pl-4 pr-2 pt-[max(0.25rem,env(safe-area-inset-top))]">
-          <CheckCircleIcon class="h-5 w-5 flex-shrink-0 text-marca-tinta" aria-hidden="true" />
-          <p class="min-w-0 flex-1 truncate text-sm font-bold text-marca-tinta">Pago registrado</p>
-          <button
-            type="button"
-            class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-texto-medio transition hover:bg-superficie-suave active:bg-superficie-hundida [-webkit-tap-highlight-color:transparent] touch-manipulation"
-            aria-label="Cerrar"
-            @click="cerrarConfirmacion"
-          >
-            <XMarkIcon class="h-6 w-6" />
-          </button>
+        <div class="flex flex-shrink-0 items-center gap-3 border-b border-borde bg-superficie-tarjeta pb-2 pl-4 pr-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-tinta" aria-hidden="true">
+            <CheckIcon class="h-5 w-5 [stroke-width:2.5]" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate font-display text-base font-bold leading-tight text-texto-fuerte">Pago registrado</p>
+            <p class="truncate text-xs text-texto-suave">Envíale el comprobante al socio</p>
+          </div>
+          <div class="flex flex-shrink-0 items-center">
+            <button
+              v-if="ampliar.disponible"
+              type="button"
+              class="flex h-11 w-11 items-center justify-center rounded-full text-texto-medio transition hover:bg-superficie-hundida touch-manipulation"
+              :aria-label="ampliar.activo ? 'Restaurar tamaño' : 'Ampliar'"
+              :title="ampliar.activo ? 'Restaurar tamaño' : 'Ampliar'"
+              @click="alternarComprobanteAmpliado(ampliar)"
+            >
+              <component :is="ampliar.activo ? ArrowsPointingInIcon : ArrowsPointingOutIcon" class="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="flex h-11 w-11 items-center justify-center rounded-full text-texto-medio transition hover:bg-superficie-hundida active:bg-superficie-hundida [-webkit-tap-highlight-color:transparent] touch-manipulation"
+              aria-label="Cerrar"
+              @click="cerrarConfirmacion"
+            >
+              <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <!-- Cuerpo: solo el comprobante hace scroll; las acciones van en el pie fijo -->
+        <!-- Cuerpo: solo el comprobante hace scroll, sobre el mismo salvia de su marco para que
+             flote sin otra caja alrededor. El natiscroll va fuera del scroll o se movería con él. -->
+        <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <div
           ref="scrollComprobanteRef"
-          @scroll="verificarScrollComprobante"
-          class="min-h-0 overflow-y-auto flex-1 p-3 sm:p-6 relative bg-superficie-tarjeta overscroll-contain [-webkit-overflow-scrolling:touch]"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#eef2ee] px-2 py-3 oscuro:bg-superficie-hundida sm:px-6 sm:py-4 [-webkit-overflow-scrolling:touch]"
+          @scroll.passive="verificarScrollComprobante"
         >
-          <!-- Indicador de scroll animado -->
-          <Transition
-            enter-active-class="transition duration-500 ease-out"
-            enter-from-class="opacity-0 translate-y-2"
-            enter-to-class="opacity-100 translate-y-0"
-            leave-active-class="transition duration-300 ease-in"
-            leave-from-class="opacity-100 translate-y-0"
-            leave-to-class="opacity-0 translate-y-2"
-          >
-            <div 
-              v-if="mostrarIndicadorScroll"
-              class="absolute bottom-0 left-0 right-0 flex justify-center pb-3 pt-5 pointer-events-none z-10 bg-gradient-to-t from-superficie-tarjeta/98 via-superficie-tarjeta/85 via-60% to-transparent"
-            >
-              <div class="flex flex-col items-center gap-2">
-                <div class="flex flex-col items-center gap-1.5 px-4 py-2 bg-superficie-tarjeta/80 backdrop-blur-sm rounded-full shadow-lg border border-emerald-100 oscuro:border-emerald-500/30" style="animation: pulse-gentle 4s ease-in-out infinite;">
-                  <span class="text-xs text-emerald-600 oscuro:text-emerald-300 font-semibold">Desliza para ver más</span>
-                  <ChevronDownIcon class="w-4 h-4 text-emerald-500" style="animation: bounce-subtle 1.5s ease-in-out infinite;" />
-                </div>
-              </div>
-            </div>
-          </Transition>
-
           <!-- Comprobante Visual (esto se convierte en imagen). Mismo componente y estilo del
                sistema que el portal del socio: cabecera de marca, tarjetas sobre salvia y el total
                destacado. Se captura y comparte: siempre en claro (skill modo oscuro, regla 6). -->
@@ -5548,7 +5548,25 @@
           >
             <ComprobantePagoSocio v-if="pagoComprobanteSistema" :pago="pagoComprobanteSistema" :fluido="true" />
           </div>
+        </div>
 
+          <Transition
+            enter-active-class="transition-opacity duration-300 ease-out"
+            enter-from-class="opacity-0"
+            leave-active-class="transition-opacity duration-200 ease-in"
+            leave-to-class="opacity-0"
+          >
+            <div
+              v-if="mostrarIndicadorScroll"
+              class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-[#eef2ee] to-transparent pb-3 pt-12 oscuro:from-superficie-hundida"
+              aria-hidden="true"
+            >
+              <span class="flex items-center gap-1.5 rounded-full border border-borde bg-superficie-tarjeta px-3.5 py-1.5 text-xs font-semibold text-marca-tinta shadow-md">
+                Desliza para ver más
+                <ChevronDownIcon class="h-4 w-4" />
+              </span>
+            </div>
+          </Transition>
         </div>
 
         <!-- Pie fijo (fuera del scroll; skill natillerapp-modals): Descargar y WhatsApp siempre
@@ -6879,7 +6897,9 @@ import {
   BanknotesIcon,
   CreditCardIcon,
   MinusIcon,
-  PaperClipIcon
+  PaperClipIcon,
+  ArrowsPointingInIcon,
+  ArrowsPointingOutIcon
 } from '@heroicons/vue/24/outline'
 import { UserIcon as UserIconSolid } from '@heroicons/vue/24/solid'
 import DatePicker from '../../components/DatePicker.vue'
@@ -9658,7 +9678,6 @@ const pagoComprobanteSistema = computed(() => {
   if (!p) return null
   const actividades = p.tieneActividades ? (Number(p.valorActividadesPagado) || 0) : 0
   const prestamo = p.tieneCuotasPrestamos ? (Number(p.valorCuotasPrestamosPagado) || 0) : 0
-  const totalAPagar = (Number(p.valorCuota) || 0) + (Number(p.sancion) || 0) + (Number(p.valorActividades) || 0) + (Number(p.totalCuotasPrestamos) || 0)
   return {
     socioNombre: p.socioNombre,
     natilleraNombre: natilleraNombre.value,
@@ -9669,7 +9688,6 @@ const pagoComprobanteSistema = computed(() => {
     total: p.valor,
     esParcial: !!p.esParcial,
     pendienteCuota: p.esParcial ? (Number(p.valorPendiente) || 0) : 0,
-    totalAPagar,
     totalPagado: Number(p.valorPagadoTotal) || 0,
     cuota: Number(p.valorCuotaPagada) || 0,
     sancion: Number(p.valorSancionPagada) || 0,
@@ -15655,6 +15673,13 @@ function verificarScrollComprobante() {
   
   // Mostrar indicador solo si hay contenido para hacer scroll y no está al final
   mostrarIndicadorScroll.value = hayContenidoAbajo && !estaAlFinal
+}
+
+// Al cambiar de tamaño puede que ya quepa todo el comprobante: se vuelve a medir el aviso
+async function alternarComprobanteAmpliado(ampliar) {
+  ampliar.alternar()
+  await nextTick()
+  verificarScrollComprobante()
 }
 
 // Verificar si hay scroll disponible cuando se abre el modal
